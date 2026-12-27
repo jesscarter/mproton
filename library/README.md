@@ -132,11 +132,14 @@ How it knows:
 - **The build you have**: Steam's `logs/console_log.txt` names the manifest ID of each finished `download_depot`. Steam rotates that log, so the library keeps the last ID per depot in `depot_builds.json` in its state folder. If neither has it, the library uses the newest `depotcache/<depot>_<manifest>.manifest`.
 - **The public build**: the depot's `public` manifest ID from `api.steamcmd.net`. It is fetched again when the copy is over 6 hours old, or older than your download, while the page is open. **Refresh** fetches it at once.
 
+**Files the update leaves too long.** `download_depot` writes the new build over the old files, but doesn't shorten a file that got smaller, so the end of the old one stays. That broke Queen's Domain on 2026-12-27: Unreal reads a `.pak`'s index from its end, got the old build's index and crashed at startup. So the first **Play** after a finished download compares the file sizes with Steam's manifest (`depotcache/<depot>_<manifest>.manifest`) and cuts off the leftover part. It cuts a file only if the download was the last thing to write it and the rest matches the new build's SHA-1, so mods, edited files and files the game wrote to are left alone. What was cut is listed at the top of the run's output log. Games started with `launcher/mproton` by hand aren't checked.
+
 Limits:
 
 - Only depots you already downloaded are checked. If an update adds a new depot, **Get a Windows game** lists it.
 - If you downloaded an older build on purpose, by adding a manifest ID, it shows as an available update.
-- Not yet tested: whether running `download_depot` over an existing folder downloads only what changed, and whether it removes files the new build no longer has. Back up mods, edited files and saves in the game folder first. Saves in the Wine prefix aren't touched.
+- `download_depot` downloads the whole game again, not only what changed.
+- Not yet tested: whether it removes files the new build no longer has. Back up mods, edited files and saves in the game folder first. Saves in the Wine prefix aren't touched.
 
 ## Windows downloads (`steam_dev.cfg`)
 

@@ -8,12 +8,15 @@ launcher/mproton the same way docs/running.md does by hand. See library/README.m
 import argparse
 import concurrent.futures
 import datetime
+import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
 import signal
+import stat
+import struct
 import subprocess
 import sys
 import threading
@@ -471,6 +474,127 @@ def check_updates():
     return {"checked": ok.count(True), "failed": ok.count(False)}
 
 
+# ---------------------------------------------------------------- leftovers after an update
+#
+# download_depot writes a new build over the old files but doesn't shorten a file that got
+# smaller: the end of the old one stays. Unreal reads a .pak's index from its end, so it gets the
+# old build's index and crashes (seen with Queen's Domain, 2026-12-27). Play trims such files.
+
+CHECKED_FILE = STATE_DIR / "depot_checked.json"
+MANIFEST_MAGIC = 0x71F617D0
+
+
+def _protobuf(buf):
+    """(field number, value) pairs of one protobuf message; values are int or bytes."""
+    def varint(i):
+        r = shift = 0
+        while True:
+            c = buf[i]
+            i += 1
+            r |= (c & 127) << shift
+            shift += 7
+            if c < 128:
+                return r, i
+    i = 0
+    while i < len(buf):
+        key, i = varint(i)
+        kind = key & 7
+        if kind == 0:
+            v, i = varint(i)
+        else:
+            if kind == 2:
+                n, i = varint(i)
+            elif kind in (1, 5):
+                n = 8 if kind == 1 else 4
+            else:
+                raise ValueError(f"protobuf wire type {kind}")
+            if i + n > len(buf):
+                raise ValueError("truncated protobuf")
+            v = buf[i:i + n]
+            i += n
+        yield key >> 3, v
+
+
+def manifest_files(path):
+    """[(relative path, size, sha1 hex)] of the files in a Steam depotcache manifest."""
+    data = Path(path).read_bytes()
+    try:
+        magic, n = struct.unpack_from("<II", data)
+        if magic != MANIFEST_MAGIC:
+            raise ValueError(f"magic {magic:#x}")
+        out = []
+        for num, entry in _protobuf(data[8:8 + n]):
+            if num != 1:
+                continue
+            f = {}  # 1 name, 2 size, 3 flags (64: folder), 5 sha1 of the content, 6 chunks
+            for k, v in _protobuf(entry):
+                if k != 6:
+                    f[k] = v
+            if not f.get(3, 0) & 64:
+                out.append((f[1].decode("utf-8").replace("\\", "/"), f.get(2, 0), f.get(5, b"").hex()))
+        return out
+    except (struct.error, IndexError, KeyError, AttributeError, TypeError, ValueError) as e:
+        raise ValueError(f"can't read {path}: {e}") from e
+
+
+def _sha1_start(path, size):
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        while size:
+            block = f.read(min(1 << 22, size))
+            if not block:
+                break
+            h.update(block)
+            size -= len(block)
+    return h.hexdigest()
+
+
+def trim_depot(folder, files, finished):
+    """Cut what an older build left at the end of files. -> [{file, bytes}]
+
+    A file is cut only if Steam's download was the last to write it (so nothing a game appended
+    is lost) and its start is exactly the new build's file (so mods and edits are left alone)."""
+    root, out = Path(folder).resolve(), []
+    last_write = datetime.datetime.fromisoformat(finished).timestamp() + 5
+    for rel, size, sha in files:
+        p = root / rel
+        try:
+            st = p.lstat()
+            if (not stat.S_ISREG(st.st_mode) or st.st_size <= size or st.st_mtime > last_write
+                    or not p.resolve().is_relative_to(root)):
+                continue
+        except OSError:
+            continue
+        if _sha1_start(p, size) != sha:
+            log(f"{p} is larger than in Steam's build and its content differs; left alone")
+            continue
+        os.truncate(p, size)
+        log(f"{p}: cut {st.st_size - size} bytes left over from an older build")
+        out.append({"file": rel, "bytes": st.st_size - size})
+    return out
+
+
+def trim_leftovers(game):
+    """trim_depot() for each depot of a download_depot game, once per finished download."""
+    if game["source"] != "download_depot":
+        return []
+    builds, out = installed_builds(), []
+    for d in game["dirs"]:
+        depot = Path(d).name[len("depot_"):]
+        key = f"{game['appid']}/{depot}"
+        have = builds.get(key)
+        if not have or read_json(CHECKED_FILE, {}).get(key) == have:
+            continue
+        try:
+            files = manifest_files(STEAM_ROOT / "depotcache" / f"{depot}_{have['manifest']}.manifest")
+            out += trim_depot(d, files, have["time"])
+            with _lock:
+                write_json_atomic(CHECKED_FILE, dict(read_json(CHECKED_FILE, {}), **{key: have}))
+        except (OSError, ValueError) as e:  # never keep a game from starting; tried again next time
+            log(f"leftover check of {key} failed: {e}")
+    return out
+
+
 def find_case_insensitive(base, rel):
     """base/rel, matching each path component case-insensitively (Steam paths are Windows paths)."""
     p = Path(base)
@@ -754,6 +878,7 @@ class Runs:
             cur = self.runs.get(appid)
             if cur and cur["state"] in ("running", "stopping"):
                 raise RuntimeError("already running")
+        trimmed = trim_leftovers(game)
         gs = game["settings"]
         env = build_env(appid, gs, paths)
         args = []
@@ -768,13 +893,16 @@ class Runs:
         shown_env = {k: env[k] for k in sorted(env) if k not in os.environ or env[k] != os.environ.get(k)}
         out.write(f"# started {now_iso()} by mproton Library\n# cwd: {launch['cwd']}\n"
                   f"# cmd: {json.dumps(cmd)}\n# env (set by the library): {json.dumps(shown_env)}\n\n")
+        for t in trimmed:
+            out.write(f"# cut {t['bytes']} bytes left over from an older build: {t['file']}\n")
         out.flush()
         proc = subprocess.Popen(cmd, env=env, cwd=launch["cwd"], stdout=out, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
         out.close()
         rec = {"state": "running", "pid": proc.pid, "started": now_iso(), "ended": None,
                "exit_code": None, "cmd": cmd, "cwd": launch["cwd"], "env": shown_env,
-               "settings": gs, "out": str(out_path), "proc": proc, "stopped_by_user": False}
+               "settings": gs, "out": str(out_path), "proc": proc, "stopped_by_user": False,
+               "trimmed": trimmed}
         with _lock:
             self.runs[appid] = rec
         threading.Thread(target=self._wait, args=(appid, proc), daemon=True).start()

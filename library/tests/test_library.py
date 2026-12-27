@@ -2,9 +2,11 @@
 
 Run: python3 -m unittest discover -s library/tests
 """
+import hashlib
 import importlib
 import json
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -387,6 +389,94 @@ class Updates(Base):
         self.m.steamcmd_info = info
         self.assertEqual(self.m.check_updates(), {"checked": 0, "failed": 1})
         self.assertEqual(asked, ["400"])
+
+
+class Leftovers(Base):
+    NEW = b"new build" * 100
+
+    @staticmethod
+    def field(num, v):
+        def varint(n):
+            out = b""
+            while n > 127:
+                out, n = out + bytes([n & 127 | 128]), n >> 7
+            return out + bytes([n])
+        if isinstance(v, int):
+            return varint(num << 3) + varint(v)
+        return varint(num << 3 | 2) + varint(len(v)) + v
+
+    def setUp(self):
+        super().setUp()
+        self.dir = self.macos / "steamapps/content/app_100/depot_101"
+        (self.dir / "Paks").mkdir(parents=True)
+        (self.dir / "game.exe").write_bytes(b"MZ")
+        self.pak = self.dir / "Paks/a.pak"
+        for d in ("logs", "depotcache"):
+            (self.steam / d).mkdir()
+        self.finish("11")
+
+    def finish(self, gid):
+        (self.steam / "logs/console_log.txt").write_text(Updates.DONE % (
+            self.m.now_iso().replace("T", " "), "100", "101", gid))
+
+    def manifest(self, gid="11", name=b"Paks\\a.pak", data=None):
+        data = self.NEW if data is None else data
+        f = self.field
+        folder = f(1, f(1, b"Paks") + f(2, 0) + f(3, 64))
+        entry = f(1, f(1, name) + f(2, len(data)) + f(3, 0) + f(5, hashlib.sha1(data).digest())
+                  + f(6, f(1, b"chunk") + b"\x15abcd"))
+        (self.steam / f"depotcache/101_{gid}.manifest").write_bytes(
+            struct.pack("<II", 0x71F617D0, len(folder + entry)) + folder + entry + b"rest")
+
+    def trim(self):
+        return self.m.trim_leftovers(self.m.find_game("100"))
+
+    def test_leftover_is_cut_once(self):
+        self.manifest()
+        self.pak.write_bytes(self.NEW + b"old index")
+        self.assertEqual(self.trim(), [{"file": "Paks/a.pak", "bytes": 9}])
+        self.assertEqual(self.pak.read_bytes(), self.NEW)
+        self.m.manifest_files = None  # the same download isn't checked again
+        self.assertEqual(self.trim(), [])
+
+    def test_modified_file_is_kept(self):
+        self.manifest()
+        self.pak.write_bytes(b"MOD" + self.NEW)
+        self.assertEqual(self.trim(), [])
+        self.assertEqual(self.pak.read_bytes(), b"MOD" + self.NEW)
+
+    def test_file_written_after_download_is_kept(self):
+        self.manifest()
+        self.pak.write_bytes(self.NEW + b"appended by the game")
+        later = self.pak.stat().st_mtime + 60
+        os.utime(self.pak, (later, later))
+        self.assertEqual(self.trim(), [])
+        self.assertEqual(self.pak.stat().st_size, len(self.NEW) + 20)
+
+    def test_path_outside_depot_is_kept(self):
+        self.manifest(name=b"..\\out.bin")
+        out = self.dir.parent / "out.bin"
+        out.write_bytes(self.NEW + b"x")
+        self.assertEqual(self.trim(), [])
+        self.assertEqual(out.stat().st_size, len(self.NEW) + 1)
+
+    def test_bad_or_missing_manifest_is_retried(self):
+        self.pak.write_bytes(self.NEW + b"old")
+        self.assertEqual(self.trim(), [])  # missing
+        (self.steam / "depotcache/101_11.manifest").write_bytes(b"garbage")
+        self.assertEqual(self.trim(), [])
+        self.manifest()
+        self.assertEqual(len(self.trim()), 1)
+
+    def test_next_update_is_checked(self):
+        self.manifest()
+        self.pak.write_bytes(self.NEW)
+        self.assertEqual(self.trim(), [])
+        self.manifest("22", data=b"v3")
+        self.pak.write_bytes(b"v3" + self.NEW)
+        self.finish("22")
+        self.assertEqual(len(self.trim()), 1)
+        self.assertEqual(self.pak.read_bytes(), b"v3")
 
 
 if __name__ == "__main__":

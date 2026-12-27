@@ -216,7 +216,7 @@ function updateBox(g) {
     <p>1. Stop the game. 2. <button id="up-console">Open Steam console</button> 3. Paste ${many ? "each line" : "this line"} there and press Return:</p>
     ${u.commands.map(c => `<div class="cmd"><code>${esc(c)}</code><button data-copy="${esc(c)}">Copy</button></div>`).join("")}
     ${many ? `<button id="up-copyall">Copy all ${u.commands.length} lines</button>` : ""}
-    <p class="hint">${total ? `A full download is ${esc(fmtSize(total))}. ` : ""}This notice goes away when Steam prints "Depot download complete". Mods, edited files and saves inside the game folder may be overwritten, so back them up first.</p></div>`;
+    <p class="hint">${total ? `A full download is ${esc(fmtSize(total))}. ` : ""}This notice goes away when Steam prints "Depot download complete". The next Play then checks the files and repairs any the update left too long. Mods, edited files and saves inside the game folder may be overwritten, so back them up first.</p></div>`;
 }
 function updateNote(g) {
   if (!g.update || hasUpdate(g)) return "";
@@ -339,7 +339,10 @@ async function viewLog(g, id, keep) {
 async function openPath(body) { try { await api("/api/open", body); } catch (e) { toast(e.message); } }
 async function act(g, what, msg) {
   toast(msg);
-  try { await api(`/api/game/${g.appid}/${what}`, {}); } catch (e) { toast(e.message, 6000); }
+  try {
+    const r = await api(`/api/game/${g.appid}/${what}`, {});
+    if (r.trimmed && r.trimmed.length) toast(`Repaired ${r.trimmed.length} file(s) the update left too long, then started ${g.name}.`, 6000);
+  } catch (e) { toast(e.message, 6000); }
   await refresh(false);
 }
 
