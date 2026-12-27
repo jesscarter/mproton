@@ -290,5 +290,104 @@ class Depots(Base):
             self.m.depot_lookup("1")
 
 
+class Updates(Base):
+    DONE = ('[%s] Depot download complete : "/x/MacOS\\steamapps\\content\\app_%s\\depot_%s" '
+            '(manifest %s) \n')
+
+    def setUp(self):
+        super().setUp()
+        self.depot("100", "101")
+        (self.steam / "logs").mkdir()
+        (self.steam / "depotcache").mkdir()
+
+    def depot(self, app, depot):
+        d = self.macos / f"steamapps/content/app_{app}/depot_{depot}"
+        d.mkdir(parents=True)
+        (d / "game.exe").write_text("MZ")
+
+    def log(self, *lines, name="console_log.txt"):
+        (self.steam / "logs" / name).write_text("noise\n" + "".join(self.DONE % x for x in lines))
+
+    def info(self, fetched=None, app="100", **gids):
+        depots = {k[1:]: {"manifests": {"public": {"gid": v, "download": "1000"}}}
+                  for k, v in gids.items()}
+        self.m.write_json_atomic(self.m.CACHE_DIR / f"{app}.json",
+                                 {"fetched": fetched or self.m.now_iso(), "data": {"depots": depots}})
+
+    def update(self):
+        return self.m.find_game("100")["update"]
+
+    def test_available_then_updated(self):
+        self.log(("2026-01-01 10:00:00", "100", "101", "11"))
+        self.info(d101="22")
+        u = self.update()
+        self.assertEqual((u["state"], u["stale"]), ("available", False))
+        self.assertEqual(u["commands"], ["download_depot 100 101"])
+        self.assertEqual((u["depots"][0]["installed"], u["depots"][0]["public"],
+                          u["depots"][0]["download"]), ("11", "22", 1000))
+        self.log(("2026-01-01 10:00:00", "100", "101", "11"), ("2026-01-02 10:00:00", "100", "101", "22"))
+        self.assertEqual(self.update()["state"], "current")
+
+    def test_started_download_does_not_count(self):
+        # Steam writes the new manifest to depotcache before the files are there.
+        self.log(("2026-01-01 10:00:00", "100", "101", "11"))
+        (self.steam / "depotcache/101_22.manifest").touch()
+        self.info(d101="22")
+        self.assertEqual(self.update()["state"], "available")
+
+    def test_remembered_after_log_rotation(self):
+        self.log(("2026-01-01 10:00:00", "100", "101", "11"))
+        self.update()
+        self.log()
+        self.info(d101="22")
+        self.assertEqual(self.update()["depots"][0]["installed"], "11")
+
+    def test_newest_log_wins(self):
+        self.log(("2026-01-01 10:00:00", "100", "101", "11"), name="console_log.previous.txt")
+        self.log(("2026-01-02 10:00:00", "100", "101", "22"))
+        self.info(d101="22")
+        self.assertEqual(self.update()["state"], "current")
+
+    def test_depotcache_fallback(self):
+        for gid, t in (("11", 1000), ("22", 2000)):
+            p = self.steam / f"depotcache/101_{gid}.manifest"
+            p.touch()
+            os.utime(p, (t, t))
+        self.info(d101="22")
+        self.assertEqual(self.update()["state"], "current")
+
+    def test_info_older_than_download_is_not_an_update(self):
+        self.log(("2026-01-02 10:00:00", "100", "101", "22"))
+        self.info(fetched="2026-01-01T10:00:00", d101="11")
+        u = self.update()
+        self.assertEqual((u["state"], u["stale"], u["commands"]), ("unknown", True, []))
+
+    def test_only_outdated_depots_listed(self):
+        self.depot("100", "102")
+        self.log(("2026-01-01 10:00:00", "100", "101", "11"), ("2026-01-01 10:00:00", "100", "102", "5"))
+        self.info(d101="22", d102="5")
+        self.assertEqual(self.update()["commands"], ["download_depot 100 101"])
+
+    def test_unknown_without_info_or_build(self):
+        self.assertEqual((self.update()["state"], self.update()["stale"]), ("unknown", True))
+        self.info(d101="22")  # nothing says which build is on disk
+        self.assertEqual((self.update()["state"], self.update()["stale"]), ("unknown", False))
+
+    def test_check_fetches_only_stale(self):
+        self.depot("400", "401")
+        self.info(d101="22")
+        self.info(app="400", fetched="2026-01-01T10:00:00", d401="1")
+        asked = []
+
+        def info(appid, refresh=False, offline=False):
+            if refresh:
+                asked.append(appid)
+            return None
+
+        self.m.steamcmd_info = info
+        self.assertEqual(self.m.check_updates(), {"checked": 0, "failed": 1})
+        self.assertEqual(asked, ["400"])
+
+
 if __name__ == "__main__":
     unittest.main()

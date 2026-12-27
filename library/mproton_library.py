@@ -369,6 +369,108 @@ def depot_lookup(appid):
             "content_dir": str(CONTENT_DIR / f"app_{appid}")}
 
 
+# ---------------------------------------------------------------- updates for download_depot games
+#
+# Steam doesn't track what download_depot fetched, so compare the build on disk with the public
+# one. The build on disk: Steam's console log names the manifest of every finished download. The
+# log rotates, so the last one seen per depot is kept in BUILDS_FILE. Without either, the newest
+# depotcache/<depot>_<manifest>.manifest is used; Steam writes that when a download *starts*.
+
+BUILDS_FILE = STATE_DIR / "depot_builds.json"
+UPDATE_TTL = 6 * 3600  # seconds before Steam's app info is fetched again for the update check
+DEPOT_DONE = re.compile(r"^\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\] Depot download complete\b.*"
+                        r"app_(\d+)[\\/]+depot_(\d+)\"? \(manifest (\d+)\)", re.M)
+_console_logs = {}  # path -> ((mtime, size), {"app/depot": {"manifest", "time"}})
+
+
+def _finished_downloads():
+    """Finished download_depot runs in Steam's console logs, the latest one per depot."""
+    out = {}
+    for name in ("console_log.previous.txt", "console_log.txt"):  # oldest first
+        path = STEAM_ROOT / "logs" / name
+        try:
+            st = path.stat()
+            key = (st.st_mtime_ns, st.st_size)
+            if _console_logs.get(path, (None,))[0] != key:
+                text = path.read_text(encoding="utf-8", errors="replace")
+                _console_logs[path] = (key, {
+                    f"{app}/{depot}": {"manifest": gid, "time": f"{day}T{clock}"}
+                    for day, clock, app, depot, gid in DEPOT_DONE.findall(text)})
+        except OSError:
+            continue
+        out.update(_console_logs[path][1])
+    return out
+
+
+def installed_builds():
+    """{"app/depot": {"manifest", "time"}} from the logs and what earlier logs said."""
+    with _lock:
+        saved = read_json(BUILDS_FILE, {})
+        builds = dict(saved)
+        for key, b in _finished_downloads().items():
+            if b["time"] >= builds.get(key, {}).get("time", ""):
+                builds[key] = b
+        if builds != saved:
+            try:
+                write_json_atomic(BUILDS_FILE, builds)
+            except OSError as e:
+                log(f"couldn't save {BUILDS_FILE}: {e!r}")
+        return builds
+
+
+def _depotcache_build(depot):
+    found = []
+    for p in (STEAM_ROOT / "depotcache").glob(f"{depot}_*.manifest"):
+        try:
+            found.append((p.stat().st_mtime, p.stem.split("_", 1)[1]))
+        except OSError:
+            continue
+    if not found:
+        return None
+    mtime, gid = max(found)
+    return {"manifest": gid, "time": datetime.datetime.fromtimestamp(mtime).isoformat(timespec="seconds")}
+
+
+def update_status(appid, dirs, builds):
+    """Is there a newer public build than the downloaded depots? No network: uses cached app info.
+
+    -> {state: "available" | "current" | "unknown", stale, checked, depots, commands}. 'stale'
+    asks for check_updates(): the cached info is missing, old, or older than a download."""
+    doc = read_json(CACHE_DIR / f"{appid}.json", {})
+    checked = doc.get("fetched") or ""
+    remote = (doc.get("data") or {}).get("depots") or {}
+    oldest_ok = (datetime.datetime.now() - datetime.timedelta(seconds=UPDATE_TTL)).isoformat()
+    stale, known, outdated = checked < oldest_ok, 0, []
+    for d in dirs:
+        depot = Path(d).name[len("depot_"):]
+        have = builds.get(f"{appid}/{depot}") or _depotcache_build(depot)
+        entry = remote.get(depot)
+        pub = ((entry.get("manifests") or {}) if isinstance(entry, dict) else {}).get("public")
+        pub = pub if isinstance(pub, dict) else {"gid": pub}  # older replies: just the id
+        if not have or not pub.get("gid"):
+            continue
+        if have["manifest"] != str(pub["gid"]) and checked <= have["time"]:
+            stale = True  # downloaded after the info was fetched: it may be the newer of the two
+            continue
+        known += 1
+        if have["manifest"] != str(pub["gid"]):
+            size = str(pub.get("download") or "")
+            outdated.append({"depot": depot, "installed": have["manifest"],
+                             "installed_at": have["time"], "public": str(pub["gid"]),
+                             "download": int(size) if size.isdigit() else None})
+    state = "available" if outdated else "current" if known and known == len(dirs) else "unknown"
+    return {"state": state, "stale": stale, "checked": checked or None, "depots": outdated,
+            "commands": [f"download_depot {appid} {e['depot']}" for e in outdated]}
+
+
+def check_updates():
+    """Fetch Steam's app info again for the download_depot games whose copy is stale."""
+    ids = [g["appid"] for g in scan_games() if (g["update"] or {}).get("stale")]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+        ok = list(ex.map(lambda a: steamcmd_info(a, refresh=True) is not None, ids))
+    return {"checked": ok.count(True), "failed": ok.count(False)}
+
+
 def find_case_insensitive(base, rel):
     """base/rel, matching each path component case-insensitively (Steam paths are Windows paths)."""
     p = Path(base)
@@ -493,7 +595,8 @@ def invalidate_scan():
 
 
 def scan_games(refresh=False):
-    """Discovery is cached for SCAN_TTL; run state and prefix existence are always live."""
+    """Discovery is cached for SCAN_TTL; run state, prefix existence and update state are
+    always live."""
     with _lock:
         cached = _scan_cache["games"]
         fresh = cached is not None and time.time() - _scan_cache["t"] < SCAN_TTL and not refresh
@@ -502,8 +605,12 @@ def scan_games(refresh=False):
         with _lock:
             _scan_cache.update(t=time.time(), games=cached)
     out = []
+    builds = installed_builds()
     for g in cached:
         g = dict(g, run=RUNS.public(g["appid"]),
+                 # Steam itself updates the games in its library.
+                 update=(update_status(g["appid"], g["dirs"], builds)
+                         if g["source"] == "download_depot" else None),
                  prefix_exists=(PREFIXES / g["appid"] / "pfx").is_dir())
         out.append(g)
     return out
@@ -1101,6 +1208,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, resolve_paths(s))
             if parts == ["api", "refresh"]:
                 return self._send(200, scan_games(refresh=True))
+            if parts == ["api", "updates"]:
+                return self._send(200, check_updates())
             if parts == ["api", "quit"]:
                 # Games keep running: they are in their own sessions and wineservers.
                 self._send(200, {"quitting": True, "games_still_running": RUNS.any_running()})

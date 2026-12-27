@@ -39,7 +39,7 @@ The app is `library/app/main.swift`, compiled with `swiftc` from Xcode or the Co
 - **Get a Windows game**: finds the `download_depot` commands for a game's Windows build. See [Get a Windows game](#get-a-windows-game-download_depot) below.
 - **Steam console** opens Steam's console (`open steam://open/console`), where `download_depot` lines go.
 - **Windows downloads** switch: see [Windows downloads](#windows-downloads-steam_devcfg) below.
-- **Refresh**: scans for games again and re-fetches the Steam launch configs. **Reports folder** opens `~/mproton-reports`. **Paths** sets the launcher, `ref/proton`, the bundle and the Python to use.
+- **Refresh**: scans for games again, re-fetches the Steam launch configs and checks for updates. **Reports folder** opens `~/mproton-reports`. **Paths** sets the launcher, `ref/proton`, the bundle and the Python to use.
 
 **Game list**
 
@@ -121,7 +121,22 @@ Limits:
 
 - `download_depot` only works for games you own (demos are free to download).
 - Each depot goes into its own `depot_<id>` folder. The library looks for the exe in all of them, but the game runs from the folder its exe is in. If a game's files are split across depots and it won't start, copy them into one folder and set that as the **Launch exe override**.
-- Steam doesn't update these files. Run the same line again for a newer build.
+- Steam doesn't update these files. The library tells you when there is a newer build; see [Updates](#updates) below.
+
+## Updates
+
+Games fetched with `download_depot` show **Update available** when Steam's public build isn't the one you downloaded. The game's page then lists a `download_depot` line for each outdated depot. Paste them into Steam's console as for the first download. The notice goes away when Steam prints "Depot download complete". The library only checks; it never starts a download. Games in a Steam library folder aren't checked, because Steam updates those itself.
+
+How it knows:
+
+- **The build you have**: Steam's `logs/console_log.txt` names the manifest ID of each finished `download_depot`. Steam rotates that log, so the library keeps the last ID per depot in `depot_builds.json` in its state folder. If neither has it, the library uses the newest `depotcache/<depot>_<manifest>.manifest`.
+- **The public build**: the depot's `public` manifest ID from `api.steamcmd.net`. It is fetched again when the copy is over 6 hours old, or older than your download, while the page is open. **Refresh** fetches it at once.
+
+Limits:
+
+- Only depots you already downloaded are checked. If an update adds a new depot, **Get a Windows game** lists it.
+- If you downloaded an older build on purpose, by adding a manifest ID, it shows as an available update.
+- Not yet tested: whether running `download_depot` over an existing folder downloads only what changed, and whether it removes files the new build no longer has. Back up mods, edited files and saves in the game folder first. Saves in the Wine prefix aren't touched.
 
 ## Windows downloads (`steam_dev.cfg`)
 
@@ -153,7 +168,7 @@ The library never patches, injects into or otherwise changes the Steam client (M
 | Path | What it is |
 |---|---|
 | `mproton-library` | Start script: picks a Python, then runs `mproton_library.py` |
-| `mproton_library.py` | Server, game discovery, launch-config lookup, Play/Stop, logs, reports, `steam_dev.cfg` switch |
+| `mproton_library.py` | Server, game discovery, launch-config lookup, update check, Play/Stop, logs, reports, `steam_dev.cfg` switch |
 | `static/index.html` | The page (plain HTML, CSS and JavaScript; no external libraries) |
 | `make-app.sh` | Builds `mproton Library.app` (native with `swiftc`, else a script bundle) |
 | `app/main.swift` | The app: window, menus, starting and stopping the server |
