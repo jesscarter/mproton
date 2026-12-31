@@ -6,8 +6,13 @@ rules from ``WINE_COMPATDB`` and from the file ``WINE_COMPATDB_FILE`` names,
 and prepends one tree per family to the process's builtin search path:
 
     family  APIs                tree values in mach9 today
-    dxgi    D3D10, D3D11, D3D12 dxmt (D3D12 from vkd3d-proton), wined3d (no D3D12)
+    dxgi    D3D10, D3D11, D3D12 dxmt-vkd3d (or dxmt), dxmt-mullion (DXMT with Mullion's
+                                D3D12), wined3d (no D3D12)
     d3d9    D3D9                mtld3d, wined3d
+    d3d8    D3D8, 32-bit only   mtld3d (needs d3d9=mtld3d), wined3d
+
+D3D12 is 64-bit only.  mproton leaves d3d8 to the built-in rules: compatdb.so
+moves it to wined3d when d3d9 is not mtld3d.
 
 mproton writes its rules to a per-prefix file and leaves ``WINE_COMPATDB``
 to the user (launch options), so a hand-written rule for one executable
@@ -24,7 +29,7 @@ the keys mproton uses; ``tests/test_compatdb.py`` pins the canonical text.
 import os
 
 import mproton_graphics as gfx
-from mproton_runtime import DXGI, D3D9
+from mproton_runtime import D3D12, DXGI, D3D9
 
 ENV_VAR = "WINE_COMPATDB"
 FILE_ENV_VAR = "WINE_COMPATDB_FILE"
@@ -35,15 +40,16 @@ PROF_SERVICE_VAR = "WINE_PROF_SERVICE"
 INHERITED_CONFLICTS = ("WINEDLLOVERRIDES", "WINE_LARGE_ADDRESS_AWARE", FILE_ENV_VAR, PROF_SERVICE_VAR)
 
 # Key::ALL order, which Display writes fields in.
-KEY_ORDER = ("exe", "company", "product", "original_filename", "dxgi", "d3d9", "wined3d",
-             "opengl", "dpi_aware", "large_address_aware", "gcmouse", "force_nx", "metal_hud",
-             "dll_overrides", "arguments_override", "arguments", "debug_channels", "env")
+KEY_ORDER = ("exe", "company", "product", "original_filename", "arch", "dxgi", "d3d9", "d3d8",
+             "wined3d", "opengl", "dpi_aware", "large_address_aware", "gcmouse", "emulate_modeset",
+             "force_nx", "metal_hud", "vulkan_capture", "metal_capture", "nvext", "dll_overrides", "arguments_override", "arguments", "debug_channels", "env")
 LIST_KEYS = ("dll_overrides", "arguments_override", "arguments", "debug_channels", "env")
 
 DEFAULT = "default"
 
 # Backend -> the tree each family gets.  A family a backend leaves out keeps
-# what the built-in rules give it (dxgi=dxmt, d3d9=mtld3d).
+# what the built-in rules give it (dxgi=dxmt-vkd3d, d3d9=mtld3d); "dxmt" is
+# compatdb's other name for dxmt-vkd3d.
 #
 # - dxvk and d3dmetal are not trees in upstream mach9: each needs its tree in
 #   the bundle *and* a compatdb.so whose Dxgi/D3d9 enums know the value
@@ -58,6 +64,13 @@ BACKEND_TREES = {
     gfx.WINED3D: {DXGI: "wined3d", D3D9: "wined3d"},
     gfx.DXVK: {DXGI: "dxvk", D3D9: "dxvk"},
     gfx.D3DMETAL: {DXGI: "d3dmetal"},
+}
+
+# dxgi values that are not the name of one tree -> the trees below lib/wine
+# they need (dxgi_trees in compatdb-core's runtime.rs).
+VALUE_TREES = {
+    "dxmt-vkd3d": ((DXGI, "dxmt"),),
+    "dxmt-mullion": ((DXGI, "dxmt"), (D3D12, "mullion")),
 }
 
 # Per-family escape hatches: any tree name, or "default" for the built-in choice.
@@ -169,10 +182,13 @@ def choose_trees(backend, compat_config, env, bundle, log=lambda msg: None):
         impl = trees[family]
         if impl == DEFAULT:
             continue
-        if not bundle.has_tree(family, impl):
-            log("%s=%s requested but %s is missing; keeping the built-in %s tree" %
-                (family, impl, bundle.tree_dir(family, impl), family))
-            del trees[family]
+        needed = VALUE_TREES.get(impl, ((family, impl),)) if family == DXGI else ((family, impl),)
+        for tree in needed:
+            if not bundle.has_tree(*tree):
+                log("%s=%s requested but %s is missing; keeping the built-in %s tree" %
+                    (family, impl, bundle.tree_dir(*tree), family))
+                del trees[family]
+                break
     return trees
 
 

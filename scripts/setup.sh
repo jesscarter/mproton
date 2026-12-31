@@ -2,7 +2,7 @@
 # Fetch untracked dev dependencies: llvm-mingw toolchain and upstream Proton reference clone.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-LLVM_MINGW_VER=20261104
+LLVM_MINGW_VER=20261117
 
 mkdir -p "$root/toolchains" "$root/ref"
 if [ ! -x "$root/toolchains/llvm-mingw/bin/clang" ]; then

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrew Eikum <aeikum@codeweavers.com>
+Date: Fri, 19 Jan 2018 14:01:07 -0600
+Subject: [PATCH] HACK: proton: advapi32: Use steamuser as Wine username.
+
+(cherry picked from commit 59b20e82fd1211314e234b08901fafe10490ff94)
+mproton-resolved: GetUserNameW() now goes through LookupAccountSidW(), so the fixed name moved there; service accounts keep their own names
+---
+ dlls/advapi32/security.c | 17 ++---------------
+ 1 file changed, 2 insertions(+), 15 deletions(-)
+
+diff --git a/dlls/advapi32/security.c b/dlls/advapi32/security.c
+index 9493c851d46..bb49a3fbdf0 100644
+--- a/dlls/advapi32/security.c
++++ b/dlls/advapi32/security.c
+@@ -871,7 +871,6 @@ LookupAccountSidW(
+     const WCHAR * dm = NULL;
+     SID_NAME_USE use = 0;
+     LPWSTR computer_name = NULL;
+-    LPWSTR account_name = NULL;
+ 
+     TRACE("(%s,sid=%s,%p,%p(%lu),%p,%p(%lu),%p)\n",
+ 	  debugstr_w(system),debugstr_sid(sid),
+@@ -960,19 +959,9 @@ LookupAccountSidW(
+                             ac = L"RAS and IAS Servers";
+                             break;
+                         case 1000:	/* first user account */
+-                        {
+-                            DWORD length;
+-
+-                            size = UNLEN + 1;
+-                            account_name = malloc(size * sizeof(WCHAR));
+-                            length = GetEnvironmentVariableW( L"WINEUSERNAME", account_name, size );
+-                            if (length && length < size)
+-                                ac = account_name;
+-                            else
+-                                dm = NULL;
+-
++                            /* HACK: Proton uses a fixed user name */
++                            ac = L"steamuser";
+                             break;
+-                        }
+                         default:
+                             dm = NULL;
+                             break;
+@@ -1013,13 +1002,11 @@ LookupAccountSidW(
+         else
+             *accountSize = ac_len + 1;
+ 
+-        free(account_name);
+         free(computer_name);
+         if (status) *name_use = use;
+         return status;
+     }
+ 
+-    free(account_name);
+     free(computer_name);
+     SetLastError(ERROR_NONE_MAPPED);
+     return FALSE;

@@ -10,10 +10,10 @@ Subject: [PATCH] HACK: shell32: Preserve duplicated Documents/Stuff
  1 file changed, 17 insertions(+)
 
 diff --git a/dlls/shell32/shellpath.c b/dlls/shell32/shellpath.c
-index 419057fe2ef..fbe181fec0c 100644
+index 2137b17b8c7..ff75851edcd 100644
 --- a/dlls/shell32/shellpath.c
 +++ b/dlls/shell32/shellpath.c
-@@ -3335,6 +3335,23 @@ static HRESULT create_extra_folders(void)
+@@ -3379,6 +3379,23 @@ static HRESULT create_extra_folders(void)
          hr = SHGetFolderPathAndSubDirW(0, CSIDL_MYPICTURES | CSIDL_FLAG_CREATE, NULL,
                                         SHGFP_TYPE_DEFAULT, L"Screenshots", path);
      }

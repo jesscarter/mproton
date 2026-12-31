@@ -49,13 +49,13 @@ The rules use the format of the `compatdb-core` crate (<https://docs.mach9.app>,
 
 | Backend (env / `STEAM_COMPAT_CONFIG` flag) | `exe=*` rule |
 |---|---|
-| default on a bundle (`mach9`) | no tree, so the built-in rules apply: `dxgi=dxmt` (D3D12 from vkd3d-proton in that tree), `d3d9=mtld3d` |
+| default on a bundle (`mach9`) | no tree, so the built-in rules apply: `dxgi=dxmt-vkd3d` (DXMT, D3D12 from vkd3d-proton), `d3d9=mtld3d`, `d3d8=mtld3d` |
 | `PROTON_USE_DXMT` / `dxmt` | `dxgi=dxmt` |
 | `PROTON_USE_WINED3D`, `PROTON_USE_WINED3D11` / `wined3d`, `wined3d11` | `dxgi=wined3d;d3d9=wined3d`, which leaves no D3D12 |
 | `PROTON_USE_DXVK` / `dxvk` | `dxgi=dxvk;d3d9=dxvk`, each only if `lib/wine/<family>/dxvk/aarch64-windows` exists |
 | `PROTON_USE_D3DMETAL` / `d3dmetal` | `dxgi=d3dmetal`, only if `lib/wine/dxgi/d3dmetal/aarch64-windows` exists; otherwise it falls back like any other backend |
 | `PROTON_USE_MTLD3D` / `mtld3d` | `d3d9=mtld3d` |
-| `MPROTON_DXGI=<tree>`, `MPROTON_D3D9=<tree>` | that family's tree, or `default` |
+| `MPROTON_DXGI=<value>`, `MPROTON_D3D9=<value>` | that family's value, or `default`; `MPROTON_DXGI=dxmt-mullion` gives D3D12 from Mullion |
 | `PROTON_NO_D3D12` / `nod3d12` (both layouts) | `dll_overrides=d3d12=;dll_overrides=d3d12core=` |
 | `forcelgadd` (on by default) / `noforcelgadd` | `large_address_aware=true` / `false` |
 | `MPROTON_METAL_HUD=1` | `metal_hud=true` |

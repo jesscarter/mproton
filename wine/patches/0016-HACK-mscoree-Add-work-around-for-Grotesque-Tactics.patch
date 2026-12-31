@@ -10,10 +10,10 @@ CW-Bug-Id: #22841
  1 file changed, 6 insertions(+)
 
 diff --git a/dlls/mscoree/metahost.c b/dlls/mscoree/metahost.c
-index 9d853e20ffe..72a95fef56b 100644
+index 08d34bd032c..8d7202b6425 100644
 --- a/dlls/mscoree/metahost.c
 +++ b/dlls/mscoree/metahost.c
-@@ -1919,6 +1919,12 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
+@@ -1931,6 +1931,12 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
                  "321360", /* Primal Carnage: Extinction */
                  "namespace ContentBrowser { class IContentBrowserBackendInterface {} class Package {} } "
              },

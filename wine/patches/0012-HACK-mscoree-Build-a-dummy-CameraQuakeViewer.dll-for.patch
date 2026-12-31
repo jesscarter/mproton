@@ -15,10 +15,10 @@ CW-Bug-Id: #19046
  1 file changed, 62 insertions(+)
 
 diff --git a/dlls/mscoree/metahost.c b/dlls/mscoree/metahost.c
-index dabab954c7b..848cab6d57b 100644
+index ae3031b12ee..8c55e332f4d 100644
 --- a/dlls/mscoree/metahost.c
 +++ b/dlls/mscoree/metahost.c
-@@ -1737,6 +1737,44 @@ static MonoAssembly* mono_assembly_try_load(WCHAR *path)
+@@ -1749,6 +1749,44 @@ static MonoAssembly* mono_assembly_try_load(WCHAR *path)
      return result;
  }
  
@@ -63,7 +63,7 @@ index dabab954c7b..848cab6d57b 100644
  static MonoAssembly* CDECL mono_assembly_preload_hook_fn(MonoAssemblyName *aname, char **assemblies_path, void *user_data)
  {
      int flags = 0;
-@@ -1825,6 +1863,30 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
+@@ -1837,6 +1875,30 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
          }
      }
  

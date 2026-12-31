@@ -7,23 +7,22 @@
 #      Application" identity, i.e. the bundle step ran with a Developer ID
 #      provisioning profile (LOADER_PROFILE); a development profile only runs
 #      on the Macs it lists;
-#   2. sign every other Mach-O file in the bundle with that same identity, the
-#      hardened runtime and a secure timestamp, as notarization requires
-#      (mach9 leaves this to the app that embeds the bundle; we ship the
-#      bundle itself). wine.app is left as it is: re-signing it loses its
-#      profile;
+#   2. check that every Mach-O file in the bundle is signed with that identity,
+#      the hardened runtime and a secure timestamp, as notarization requires.
+#      bundle-wine.sh signs them all and seals the tree inside wine.app, so
+#      nothing is signed again here: a changed file breaks the seal;
 #   3. build mproton Library.app with its own copy of launcher/ and library/
 #      (library/make-app.sh --bundle) next to the bundle, and sign it the same
 #      way;
 #   4. send the bundle and the app to Apple's notary service, wait for the
-#      verdicts, and staple the app's ticket to it;
+#      verdicts, and staple the tickets to wine.app and the app;
 #   5. check that the bundle still runs (bin/wine --version) and the app
 #      verifies;
 #   6. pack both as <outdir>/mproton-<tag>-macos-arm64.tar.xz, holding wine/
 #      and mproton Library.app side by side, with a SHA-256 file and release
 #      notes naming the commits it was built from.
 #
-# It changes the bundle in place (step 2) and replaces <dist>/mproton Library.app. Nothing is uploaded except the
+# It staples a ticket to wine.app and replaces <dist>/mproton Library.app. Nothing is uploaded except the
 # notarization submission; publishing the GitHub release is a separate,
 # manual step (the notes say how).
 #
@@ -51,7 +50,7 @@ TAG=$1
 OUT=${2:-$REPO/work/release/$TAG}
 [[ $TAG =~ ^[A-Za-z0-9._-]+$ ]] || die "tag '$TAG' has characters other than letters, digits, . _ -"
 [ -x "$DIST/bin/wine" ] || die "no bundle at $DIST; run build/mproton-build.sh first"
-LOADER=$DIST/lib/wine/aarch64-unix/wine.app
+LOADER=$DIST/wine.app
 [ -d "$LOADER" ] || die "no loader app at $LOADER"
 
 step "1. loader signature"
@@ -66,34 +65,25 @@ security find-identity -v -p codesigning | grep -qF "\"$IDENTITY\"" \
     || die "the identity '$IDENTITY' is not in the keychain"
 echo "  $IDENTITY"
 
-step "2. sign the other Mach-O files"
-# Regular files only (symlinks point at files signed here); wine.app as a whole
-# is skipped.
+step "2. check the bundle's Mach-O files"
+# Regular files only: the bundle's root is wine.app and links into its tree.
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
-find "$DIST" -type f ! -path "$LOADER/*" -print0 \
+find "$DIST" -type f -print0 \
     | xargs -0 file -h --no-pad 2>/dev/null \
     | sed -n 's/^\(.*\): Mach-O.*$/\1/p' | sort -u > "$list"
 count=$(wc -l < "$list" | tr -d ' ')
-[ "$count" -gt 0 ] || die "found no Mach-O files outside wine.app"
-n=0
-while IFS= read -r f; do
-    n=$((n + 1))
-    # The first use of a new key may raise a keychain dialog ("codesign wants
-    # to sign using key ..."): choose Always Allow, or every file asks again.
-    err=$(codesign --force --options runtime --timestamp --sign "$IDENTITY" "$f" 2>&1) \
-        || die "signing $f failed: $err" \
-               "(a secure timestamp needs network access; a denied keychain prompt also fails here)"
-    printf '\r  %d/%d' "$n" "$count"
-done < "$list"
-echo
+[ "$count" -gt 0 ] || die "found no Mach-O files in $DIST"
 bad=0
 while IFS= read -r f; do
-    codesign --verify --strict "$f" 2>/dev/null || { echo "  ERROR: $f does not verify"; bad=1; }
+    info=$(codesign -dvv "$f" 2>&1) || info=""
+    codesign --verify --strict "$f" 2>/dev/null && grep -qxF "Authority=$IDENTITY" <<< "$info" \
+        && grep -q '^CodeDirectory.*flags=.*runtime' <<< "$info" && grep -q '^Timestamp=' <<< "$info" \
+        || { echo "  ERROR: $f is not signed for notarization"; bad=1; }
 done < "$list"
 codesign --verify --strict --deep "$LOADER" || bad=1
-[ "$bad" -eq 0 ] || die "signatures do not verify (above)"
-echo "  $count files signed and verified; wine.app verifies"
+[ "$bad" -eq 0 ] || die "the bundle is not signed right (above); run the bundle step again"
+echo "  $count files are signed; wine.app's seal holds"
 
 step "3. mproton Library.app"
 # Swift needs the macOS SDK from DEVELOPER_DIR (Xcode), which is exported above.
@@ -131,9 +121,11 @@ else
     mkdir -p "$OUT"
     notarize "$DIST" wine
     notarize "$APP" app
-    # The ticket inside the app lets Gatekeeper accept it offline on first launch.
+    # A ticket inside an app lets Gatekeeper accept it offline on first launch.
+    # The one of wine.app covers the whole tree, which its signature seals.
+    xcrun stapler staple "$LOADER" >/dev/null || die "stapling wine.app's notarization ticket failed"
     xcrun stapler staple "$APP" >/dev/null || die "stapling the app's notarization ticket failed"
-    echo "  app ticket stapled"
+    echo "  tickets stapled to wine.app and the app"
 fi
 
 step "5. smoke test"
@@ -154,7 +146,7 @@ commit=$(git -C "$REPO" rev-parse HEAD)
 dirty=$(git -C "$REPO" status --porcelain --untracked-files=no | head -n 1)
 build_info=$(cat "$DIST/share/mproton/BUILD-INFO" 2>/dev/null || true)
 cat > "$OUT/notes.md" <<EOF
-Experimental build of mproton for Apple Silicon Macs (macOS 26.4 or newer).
+Experimental build of mproton for Apple Silicon Macs (macOS 27 or newer).
 
 - Built from mproton \`$commit\`${dirty:+ (with uncommitted changes!)} and the upstream commits pinned in [\`build/pins.env\`](https://github.com/jesscarter/mproton/blob/$commit/build/pins.env).
 - Wine: $version. Signed with "$IDENTITY" and notarized by Apple.

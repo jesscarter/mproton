@@ -14,11 +14,11 @@ ORDER = ["applied", "hand-merged", "dropped-upstream", "dropped-reverted", "skip
 TITLE = {
     "applied": "Applied cleanly",
     "hand-merged": "Applied with a hand merge",
-    "dropped-upstream": "Dropped: already upstream (or superseded) in wine-11.20",
+    "dropped-upstream": "Dropped: already upstream (or superseded) in the base",
     "dropped-reverted": "Dropped: reverted later in Proton's own history",
     "skipped-linux": "Skipped: Linux-only",
     "skipped-generated": "Skipped: deletes generated files (regenerated instead)",
-    "conflict": "Not carried: conflicts with the wine-11.20 / athei base",
+    "conflict": "Not carried: conflicts with the athei base",
 }
 
 def esc(s):

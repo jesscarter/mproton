@@ -30,7 +30,9 @@
 #   LADDER_ARCHS        default "aarch64 arm64ec x86_64 i686" on ARM hosts, "x86_64 i686" elsewhere
 #   LADDER_PROGS        CPU programs, default "threads seh callbacks memory ordering"
 #   LADDER_GFX          graphics programs, default "d3d9 d3d11 d3d12 opengl vulkan"
-#   LADDER_BACKENDS     dxgi trees to try, default "wined3d dxmt dxvk" (missing trees are skipped)
+#   LADDER_BACKENDS     compatdb dxgi values to try, default "wined3d dxmt-vkd3d dxmt-mullion dxvk"
+#                       ("wined3d dxmt dxvk" on a bundle older than mach9 0.9, which has no
+#                       lib/wine/d3d12/); values whose tree is missing are skipped
 #   LADDER_D3D9         d3d9 trees, default: every directory under lib/wine/d3d9/
 #   LADDER_GL_BACKENDS  compatdb opengl values, default "egl cgl" (bundles with compatdb only)
 #   LADDER_DXVK_DIR     non-bundle Wine: a DXVK release (x64/ x32/) to also run d3d9/d3d11 on
@@ -82,7 +84,8 @@ default_archs="x86_64 i686"
 archs=${LADDER_ARCHS:-$default_archs}
 progs=${LADDER_PROGS:-threads seh callbacks memory ordering}
 gfx=${LADDER_GFX:-d3d9 d3d11 d3d12 opengl vulkan}
-backends=${LADDER_BACKENDS:-wined3d dxmt dxvk}
+if [ -n "$bundle" ] && [ -d "$bundle/lib/wine/d3d12" ]; then dxmt_values="dxmt-vkd3d dxmt-mullion"; else dxmt_values=dxmt; fi
+backends=${LADDER_BACKENDS:-wined3d $dxmt_values dxvk}
 gl_backends=${LADDER_GL_BACKENDS:-egl cgl}
 limit=${LADDER_TIMEOUT:-300}
 phases=${LADDER_PHASES:-setup serial concurrent tso heavy shutdown}
@@ -193,13 +196,17 @@ run_prog() {
     record "$phase" "$arch" "$prog" "$backend" "$tso" "$log" "$rule" $((SECONDS - start))
 }
 
+# The tree below lib/wine that a dxgi value needs.
+dxgi_tree() {
+    case $1 in dxmt-vkd3d) echo dxgi/dxmt ;; dxmt-mullion) echo d3d12/mullion ;; *) echo "dxgi/$1" ;; esac
+}
 # Backends for one graphics program: "name|rule|dlloverride" lines.
 backends_for() {   # backends_for PROG EXE
     local prog=$1 exe=$2 b
     if [ "$compatdb" = 1 ]; then
         case $prog in
             d3d11 | d3d12)
-                for b in $backends; do [ -d "$bundle/lib/wine/dxgi/$b" ] && echo "$b|exe=$exe;dxgi=$b|"; done ;;
+                for b in $backends; do [ -d "$bundle/lib/wine/$(dxgi_tree "$b")" ] && echo "$b|exe=$exe;dxgi=$b|"; done ;;
             d3d9)
                 for b in ${LADDER_D3D9:-$(ls "$bundle/lib/wine/d3d9" 2>/dev/null)}; do
                     [ -d "$bundle/lib/wine/d3d9/$b" ] && echo "$b|exe=$exe;d3d9=$b|"
@@ -219,7 +226,7 @@ backends_for() {   # backends_for PROG EXE
 missing_backends() {
     local b
     [ "$compatdb" = 1 ] || return 0
-    for b in $backends; do [ -d "$bundle/lib/wine/dxgi/$b" ] || echo "dxgi tree $b: not in $bundle/lib/wine/dxgi"; done
+    for b in $backends; do [ -d "$bundle/lib/wine/$(dxgi_tree "$b")" ] || echo "dxgi tree $b: not in $bundle/lib/wine/$(dirname "$(dxgi_tree "$b")")"; done
 }
 
 wine_ver=$(wenv "$wine" --version 2>/dev/null | head -1)

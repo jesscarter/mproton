@@ -8,20 +8,20 @@ Status: the launcher logic is covered by the pytest suite on Linux, using mocked
 
 ## 1. Get a bundle
 
-You need a mach9 `wine/` tree: `bin/wine`, `bin/wineserver`, `lib/wine/…`, `share/…`. It must be signed, because the loader in `lib/wine/aarch64-unix/wine.app` only runs with its provisioning profile ([m0-baseline.md](m0-baseline.md#signing-is-a-hard-requirement)). There are two sources:
+You need a mach9 `wine/` tree: `bin/wine`, `bin/wineserver`, `lib/wine/…`, `share/…`. It must be signed, because the loader, `wine.app`, only runs with its provisioning profile ([m0-baseline.md](m0-baseline.md#signing-is-a-hard-requirement)). There are two sources:
 
 - **athei's release** (works today). Download an `arm64-*` release from <https://github.com/athei/mach9/releases> and unpack it so that you have a directory holding `bin/wine`. It is signed by athei's team, so it runs without our own Apple membership. It has no DXVK tree, no `steam.exe` and no `lsteamclient`.
-- **Our own build.** This is `work/mach9/dist/wine` after `build/mproton-build.sh` ([building.md](building.md)). It has the DXVK trees and, when built, `steam.exe` and `lsteamclient` already installed. It needs our own signing identity, or `LOADER_ADHOC=1` on a Mac with SIP and AMFI relaxed.
+- **Our own build.** This is `work/mach9/dist/wine` after `build/mproton-build.sh` ([building.md](building.md)). It has the DXVK trees and, when built, `steam.exe` and `lsteamclient` already installed. It needs our own signing identity.
 
-Leave `wine.app` untouched. Re-signing it or editing its `Info.plist` breaks it.
+The whole Wine tree is inside `wine.app` (`Contents/SharedSupport/wine`); `bin`, `lib` and `share` next to it are links into it. Leave `wine.app` untouched: re-signing it or editing its `Info.plist` breaks it, and adding or changing a file in the tree breaks its seal, so `codesign --verify` fails and Gatekeeper may refuse a downloaded copy.
 
-Optional: to give games the Steam API, install `steam.exe` and `lsteamclient` (`steam/`, see [steam/README.md](../steam/README.md)) into the bundle's default dirs:
+Optional, for athei's release: to give games the Steam API, install `steam.exe` and `lsteamclient` (`steam/`, see [steam/README.md](../steam/README.md)) into the bundle's default dirs:
 
 ```bash
 make -C steam install WINE_SRC=/path/to/wine WINE_OBJ=/path/to/wine-build DESTDIR=$MPROTON_WINE_DIR
 ```
 
-This adds files under `lib/wine/` and leaves `wine.app` alone. The launcher then starts games through `c:\windows\system32\steam.exe`. The steamclient → lsteamclient redirect works on arm64 since 2026-11-07, and Steam checks 2–4 pass ([steam/README.md](../steam/README.md)).
+This adds files to the tree, which breaks the seal (above); use it for a local copy only. Our own build puts them in before it signs. The launcher then starts games through `c:\windows\system32\steam.exe`. The steamclient → lsteamclient redirect works on arm64 since 2026-11-07, and Steam checks 2–4 pass ([steam/README.md](../steam/README.md)).
 
 ## 2. Install the game
 
@@ -70,6 +70,7 @@ The default is no backend chosen by the launcher, so mach9's built-in rules appl
 
 | Want | Set | Rule written |
 |---|---|---|
+| Mullion for D3D12, DXMT for D3D10/11 | `MPROTON_DXGI=dxmt-mullion` | `dxgi=dxmt-mullion` |
 | wined3d for everything (no D3D12) | `PROTON_USE_WINED3D=1` | `dxgi=wined3d;d3d9=wined3d` |
 | DXMT for D3D10/11, vkd3d-proton for D3D12 (default) | `PROTON_USE_DXMT=1` | `dxgi=dxmt` |
 | mtld3d for D3D9 (default) | `PROTON_USE_MTLD3D=1` | `d3d9=mtld3d` |
@@ -88,7 +89,7 @@ Runtime knobs pass straight through to the bundle:
 - `WINENCPU=<n>` limits the reported CPU count. `PROTON_CPU_TOPOLOGY=<n>:…` sets it too.
 - `FEX_HARDWARE_TSO=0` makes FEX emulate x86 memory ordering instead of using hardware TSO.
 - `VK_DRIVER_FILES` replaces the bundled KosmicKrisp driver.
-- `PROTON_EMULATE_MODESET=1` gives the game Wine's emulated display modes (it sets `WINE_EMULATE_MODESET=1`, which a patch in our Wine series adds). Instead of the Mac's own scaled modes, the game sees win32u's standard list up to the desktop size, including 16:9 sizes such as 1280x720 and 960x540, and mode changes don't touch the Mac's display. `=0` turns it off for games that have it on by default. Use it when a game's resolution list is empty or lacks 16:9 sizes; see [display-modes.md](display-modes.md).
+- `PROTON_EMULATE_MODESET=0` turns off Wine's emulated display modes, which mach9 has on for every game since the move to Wine 12 (it sets `WINE_EMULATE_MODESET=0`, which a patch in our Wine series adds). With them on, instead of the Mac's own scaled modes, the game sees win32u's standard list up to the desktop size, including 16:9 sizes such as 1280x720 and 960x540, and mode changes don't touch the Mac's display. Try it when a game needs real mode changes; see [display-modes.md](display-modes.md).
 
 ## First-run checklist on a Mac
 

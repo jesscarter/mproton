@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?R=C3=A9mi=20Bernon?= <rbernon@codeweavers.com>
+Date: Fri, 28 Feb 2025 11:01:29 +0100
+Subject: [PATCH] win32u: Mind monitor pixel density when looking for
+ intersecting area.
+
+CW-Bug-Id: #24946
+(cherry picked from commit b332bd39f47bf76dd48c26ff62833b4098ced95b)
+
+mproton-resolved: 12.0's monitor_get_dpi() returns the raw DPI of each axis as struct ratio; the smaller one is used, as before
+---
+ dlls/win32u/sysparams.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index de455ef3a50..f893fca4227 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -3347,14 +3347,19 @@ static struct monitor *get_monitor_from_rect( RECT rect, UINT flags, UINT dpi, M
+     LIST_FOR_EACH_ENTRY(monitor, &monitors, struct monitor, entry)
+     {
+         RECT intersect, monitor_rect;
++        struct ratio raw_x, raw_y;
++        UINT density, dpi_val;
+ 
+         if (!is_monitor_active( monitor ) || monitor->is_clone) continue;
++        monitor_get_dpi( monitor, &raw_x, &raw_y );
++        dpi_val = raw_x.den && raw_y.den ? min( raw_x.num / raw_x.den, raw_y.num / raw_y.den ) : 96;
++        density = dpi_val * dpi_val / 96 / 96;
+ 
+         monitor_rect = monitor_get_rect( monitor, dpi, type );
+         if (intersect_rect( &intersect, &monitor_rect, &rect ))
+         {
+             /* check for larger intersecting area */
+-            UINT area = (intersect.right - intersect.left) * (intersect.bottom - intersect.top);
++            UINT area = (intersect.right - intersect.left) * (intersect.bottom - intersect.top) * density;
+             if (area > max_area)
+             {
+                 max_area = area;

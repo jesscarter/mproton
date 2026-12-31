@@ -16,10 +16,10 @@ CW-Bug-Id: #18905
  1 file changed, 18 insertions(+), 3 deletions(-)
 
 diff --git a/dlls/shell32/shellpath.c b/dlls/shell32/shellpath.c
-index bf13a7351f0..419057fe2ef 100644
+index ccc44d09507..2137b17b8c7 100644
 --- a/dlls/shell32/shellpath.c
 +++ b/dlls/shell32/shellpath.c
-@@ -3095,6 +3095,8 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
+@@ -3139,6 +3139,8 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
   LPCWSTR szUserShellFolderPath, LPCWSTR szShellFolderPath, const UINT folders[],
   UINT foldersLen)
  {
@@ -28,7 +28,7 @@ index bf13a7351f0..419057fe2ef 100644
      const WCHAR *szValueName;
      WCHAR buffer[40];
      UINT i;
-@@ -3103,6 +3105,7 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
+@@ -3147,6 +3149,7 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
      HKEY hUserKey = NULL, hKey = NULL;
      DWORD dwType, dwPathLen;
      LONG ret;
@@ -36,7 +36,7 @@ index bf13a7351f0..419057fe2ef 100644
  
      TRACE("%p,%p,%s,%p,%u\n", hRootKey, hToken,
       debugstr_w(szUserShellFolderPath), folders, foldersLen);
-@@ -3116,6 +3119,12 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
+@@ -3160,6 +3163,12 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
          if (ret)
              hr = HRESULT_FROM_WIN32(ret);
      }
@@ -49,7 +49,7 @@ index bf13a7351f0..419057fe2ef 100644
      for (i = 0; SUCCEEDED(hr) && i < foldersLen; i++)
      {
          dwPathLen = MAX_PATH * sizeof(WCHAR);
-@@ -3128,9 +3137,10 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
+@@ -3172,9 +3181,10 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
              szValueName = &buffer[0];
          }
  
@@ -63,7 +63,7 @@ index bf13a7351f0..419057fe2ef 100644
          {
              *path = '\0';
              if (CSIDL_Data[folders[i]].type == CSIDL_Type_User)
-@@ -3171,6 +3181,11 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
+@@ -3215,6 +3225,11 @@ static HRESULT _SHRegisterFolders(HKEY hRootKey, HANDLE hToken,
               hToken, SHGFP_TYPE_DEFAULT, path);
          }
      }

@@ -117,16 +117,21 @@ def make_gptk(base, pe_arch="aarch64-windows", unix_arch="aarch64-unix"):
     return base
 
 
-def make_mach9_bundle(root, dxgi=("dxmt", "wined3d"), d3d9=("mtld3d", "wined3d"), steam=True):
-    """A fake mach9 dist/wine: bin/wine -> wine.app loader, compatdb.so, trees.
+def make_mach9_bundle(root, dxgi=("dxmt", "wined3d"), d3d9=("mtld3d", "wined3d"), d3d12=("mullion",),
+                      steam=True):
+    """A fake mach9 dist/wine: wine.app with the tree inside, compatdb.so, trees.
 
-    The layout follows mach9's docs/building.md "Bundle layout".
+    The layout follows mach9's docs/building.md "Bundle layout": the root holds
+    wine.app and a link to each directory of the tree in it.
     """
+    os.makedirs(root, exist_ok=True)
+    for d in ("bin", "lib", "share"):
+        os.makedirs(os.path.join(root, "wine.app/Contents/SharedSupport/wine", d))
+        os.symlink("wine.app/Contents/SharedSupport/wine/" + d, os.path.join(root, d))
     unix = os.path.join(root, "lib/wine/aarch64-unix")
     write(os.path.join(unix, "compatdb.so"))
-    write(os.path.join(unix, "wine.app/Contents/MacOS/wine"))
-    os.makedirs(os.path.join(root, "bin"), exist_ok=True)
-    os.symlink("../lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine", os.path.join(root, "bin/wine"))
+    write(os.path.join(root, "wine.app/Contents/MacOS/wine"))
+    os.symlink("../../../MacOS/wine", os.path.join(root, "bin/wine"))
     write(os.path.join(root, "bin/wineserver"))
     write(os.path.join(root, "share/wine/wine.inf"), b";inf\n")
     write(os.path.join(root, "share/wine/fonts/tahoma.ttf"))
@@ -141,6 +146,8 @@ def make_mach9_bundle(root, dxgi=("dxmt", "wined3d"), d3d9=("mtld3d", "wined3d")
         for impl in impls:
             for arch in ("aarch64-windows", "i386-windows"):
                 native_dll(os.path.join(root, "lib/wine", family, impl, arch, family + ".dll"), impl)
+    for impl in d3d12:  # 64-bit only
+        native_dll(os.path.join(root, "lib/wine/d3d12", impl, "aarch64-windows/d3d12.dll"), impl)
     return root
 
 

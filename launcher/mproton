@@ -2155,6 +2155,9 @@ class Session:
         #per-exe registry key would not reach it
         if "emulatemodeset" in self.compat_config:
             self.env.setdefault("WINE_EMULATE_MODESET", "1")
+        elif "PROTON_EMULATE_MODESET" in self.env:
+            #a mach9 bundle's built-in rules turn it on for every process, so off has to be said
+            self.env.setdefault("WINE_EMULATE_MODESET", "0")
 
         if "PROTON_USE_XALIA" not in self.env:
             if "noxalia" in self.compat_config:

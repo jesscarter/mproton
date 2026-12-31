@@ -4,8 +4,8 @@ Two layouts exist:
 
 * **Proton dist** (``files/bin``, ``files/lib/wine``, ``files/share/default_pfx``):
   what upstream Proton ships, and what the launcher still uses on Linux.
-* **mach9 bundle** (athei/mach9 ``dist/wine``): ``bin/wine`` is a symlink into
-  ``lib/wine/aarch64-unix/wine.app``, Direct3D lives in per-implementation trees
+* **mach9 bundle** (athei/mach9 ``dist/wine``): ``bin/wine`` is a symlink to
+  the loader in ``wine.app``, which holds the whole tree, Direct3D lives in per-implementation trees
   (``lib/wine/dxgi/<impl>/``, ``lib/wine/d3d9/<impl>/``) chosen per process by
   ``compatdb.so``, and there is no default prefix: ``wineboot -i`` makes one.
 
@@ -29,6 +29,7 @@ WOW64_PE_ARCH = "i386-windows"
 # Direct3D families and the trees mach9 ships today (docs/compatdb.md).
 DXGI = "dxgi"
 D3D9 = "d3d9"
+D3D12 = "d3d12"  # only Mullion's, for dxgi=dxmt-mullion
 FAMILIES = (DXGI, D3D9)
 
 

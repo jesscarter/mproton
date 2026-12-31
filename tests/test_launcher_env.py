@@ -98,7 +98,7 @@ def test_emulate_modeset_default_and_override(darwin):
     assert s.env["WINE_EMULATE_MODESET"] == "1"
     s = darwin.start(SteamAppId="4231820", SteamGameId="4231820", PROTON_EMULATE_MODESET="0")
     assert "emulatemodeset" not in s.compat_config
-    assert "WINE_EMULATE_MODESET" not in s.env
+    assert s.env["WINE_EMULATE_MODESET"] == "0"  # mach9's built-in rule turns it on
     s = darwin.start(PROTON_EMULATE_MODESET="1")
     assert s.env["WINE_EMULATE_MODESET"] == "1"
 

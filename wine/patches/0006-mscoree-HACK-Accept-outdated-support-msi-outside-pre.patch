@@ -13,10 +13,10 @@ tree.
  1 file changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/dlls/mscoree/mscoree_main.c b/dlls/mscoree/mscoree_main.c
-index d65cc25993c..5758b35cf84 100644
+index e088831494b..5e5ee591660 100644
 --- a/dlls/mscoree/mscoree_main.c
 +++ b/dlls/mscoree/mscoree_main.c
-@@ -796,7 +796,7 @@ static BOOL invoke_appwiz(void)
+@@ -801,7 +801,7 @@ static BOOL invoke_appwiz(void)
      return ret;
  }
  
@@ -25,7 +25,7 @@ index d65cc25993c..5758b35cf84 100644
  {
      static const WCHAR support_msi_relative[] = {'\\','s','u','p','p','o','r','t','\\','w','i','n','e','m','o','n','o','-','s','u','p','p','o','r','t','.','m','s','i',0};
      UINT (WINAPI *pMsiOpenPackageW)(LPCWSTR,ULONG*);
-@@ -834,7 +834,7 @@ static BOOL get_support_msi(LPCWSTR mono_path, LPWSTR msi_path)
+@@ -839,7 +839,7 @@ static BOOL get_support_msi(LPCWSTR mono_path, LPWSTR msi_path)
      if (res == ERROR_SUCCESS) {
          TRACE("found support msi version %s at %s\n", versionstringbuf, debugstr_w(msi_path));
  
@@ -34,7 +34,7 @@ index d65cc25993c..5758b35cf84 100644
          {
              ret = TRUE;
          }
-@@ -918,12 +918,12 @@ static BOOL install_wine_mono(void)
+@@ -979,12 +979,12 @@ static BOOL install_wine_mono(void)
  
      initresult = CoInitialize(NULL);
  

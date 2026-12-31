@@ -13,10 +13,10 @@ CW-Bug-Id: #18843
  1 file changed, 24 insertions(+)
 
 diff --git a/dlls/mscoree/metahost.c b/dlls/mscoree/metahost.c
-index 848cab6d57b..0f449874875 100644
+index 8c55e332f4d..be54e7cf599 100644
 --- a/dlls/mscoree/metahost.c
 +++ b/dlls/mscoree/metahost.c
-@@ -1863,6 +1863,30 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
+@@ -1875,6 +1875,30 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
          }
      }
  

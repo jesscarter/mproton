@@ -11,7 +11,7 @@ CW-Bug-Id: #23341
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/programs/explorer/systray.c b/programs/explorer/systray.c
-index 69d3ec61b6a..8fd9ea4b439 100644
+index d662f2168e7..d7454ef6438 100644
 --- a/programs/explorer/systray.c
 +++ b/programs/explorer/systray.c
 @@ -1259,7 +1259,7 @@ void initialize_systray( BOOL arg_using_root, BOOL arg_enable_shell, BOOL arg_sh

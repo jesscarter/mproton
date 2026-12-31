@@ -144,7 +144,7 @@ The last line is the verdict, which also sets the exit status:
 - `VERDICT: PARTIAL` (exit 1): it launches, but TSO or the 4K spawn fails.
 - `VERDICT: FAIL` (exit 2): it was killed by code signing, or it didn't start.
 
-On PASS, assemble the bundle with athei's script and the ad hoc loader patch (`signing/mach9-adhoc-loader.patch`):
+Until the move to Wine 12, a PASS meant the bundle could be assembled with the ad hoc loader patch (`signing/mach9-adhoc-loader.patch`, removed since):
 
 ```bash
 cd work/mach9 && LOADER_ADHOC=1 scripts/bin/bundle-wine.sh --dest "$PWD/dist"

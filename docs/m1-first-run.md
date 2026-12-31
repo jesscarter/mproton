@@ -7,7 +7,7 @@ ARM64 Wine 11.20 runs on the M2 (macOS 27.2) with FEX, signed with our own Apple
 - **Bundle:** athei/mach9 as built in `work/mach9`. It's unmodified athei Wine, not yet our Proton patch series, and has no DXVK tree yet.
 - **Bundling:** `bundle-wine.sh` with `LOADER_PROFILE` = the Xcode-managed profile for `N4MNUWFBFD.dev.mproton.loader.local`.
 - **The profile:** team "JESSICA WELSH CARTER", Individual, paid. It's a Mac Team Provisioning Profile for this Mac's UDID, valid until 2027-11-07, and it grants `com.apple.developer.cross-architecture-support`.
-- **Two fixes, kept in `signing/mach9-adhoc-loader.patch`:**
+- **Two fixes, kept in `signing/mach9-adhoc-loader.patch` (since the move to Wine 12, `signing/mach9-development-identity.patch`):**
   - Before signing, Xcode's team list had to be refreshed (Settings → Accounts).
   - athei's preflight finds the signing identity by `(TEAM)` in its name, which misses "Apple Development" certificates (those carry the member ID). The patch matches by certificate SHA-1 instead.
 - **The smoke tests in athei's bundle step all passed:**

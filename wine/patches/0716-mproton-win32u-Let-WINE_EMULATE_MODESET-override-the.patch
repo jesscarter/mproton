@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: jess <15219610+jesscarter@users.noreply.github.com>
+Date: Sat, 7 Nov 2026 22:08:35 -0500
+Subject: [PATCH] mproton: win32u: Let WINE_EMULATE_MODESET override the
+ EmulateModeset setting.
+
+The display mode list is built by whichever process refreshes the display
+cache, usually explorer.exe, so an AppDefaults\<game>.exe\X11 Driver key
+does not reach it; only the prefix-wide key does. An environment variable is
+seen by every process of a launch and leaves the prefix untouched, so a
+launcher can turn emulated modesetting on for one game.
+
+With it on, the mode list is win32u's virtual one, which has the usual 16:9,
+4:3 and 16:10 sizes up to the host mode. macOS lists only the panel's own
+scaled modes (on a 1470x956 MacBook Air none is 16:9), and games that only
+offer 16:9 resolutions (Castlevania: Belmont's Curse) show an empty list.
+
+mproton-resolved: read after mach9's compatdb.so rule, which would override it otherwise
+---
+ dlls/win32u/sysparams.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index 0f8ff6b27be..7b18e9a4a9e 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -6324,6 +6324,7 @@ void sysparams_init(void)
+     pthread_mutexattr_t attr;
+     HKEY hkey, appkey = 0;
+     DWORD len;
++    const char *env;
+ 
+     static const WCHAR oneW[] = {'1',0};
+     static const WCHAR x11driverW[] = {'\\','X','1','1',' ','D','r','i','v','e','r',0};
+@@ -6427,8 +6428,6 @@ void sysparams_init(void)
+     if (!get_config_key( hkey, appkey, "EmulateModeset", buffer, sizeof(buffer) ))
+         emulate_modeset = IS_OPTION_TRUE( buffer[0] );
+ 
+-#undef IS_OPTION_TRUE
+-
+     /* a compatdb.so rule wins over the registry */
+     switch (ntdll_get_compat_emulate_modeset())
+     {
+@@ -6437,6 +6436,15 @@ void sysparams_init(void)
+     default: break;
+     }
+ 
++    /* The display mode list is built by whichever process refreshes the display cache
++     * (usually explorer.exe), so a per-application key does not reach it. An environment
++     * variable is seen by every process of a launch and leaves the prefix untouched.
++     * The user sets it for a launch, so it also wins over a compatdb.so rule. */
++    if ((env = getenv( "WINE_EMULATE_MODESET" )) && *env)
++        emulate_modeset = IS_OPTION_TRUE( env[0] );
++
++#undef IS_OPTION_TRUE
++
+     /* CW Hack 24067: a compatdb.so rule is applied first, so it wins over
+      * the AppCompatFlags layer below and over the manifest */
+     switch (ntdll_get_compat_dpi_awareness())

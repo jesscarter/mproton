@@ -17,10 +17,10 @@ execution somehow.
  create mode 100644 programs/dotnetfx35/main.c
 
 diff --git a/configure.ac b/configure.ac
-index 6a6b0745fa6..27a33691098 100644
+index 93b5d92f1f9..edeefa97458 100644
 --- a/configure.ac
 +++ b/configure.ac
-@@ -3518,6 +3518,7 @@ WINE_CONFIG_MAKEFILE(programs/cscript)
+@@ -3544,6 +3544,7 @@ WINE_CONFIG_MAKEFILE(programs/cscript)
  WINE_CONFIG_MAKEFILE(programs/dism)
  WINE_CONFIG_MAKEFILE(programs/dllhost)
  WINE_CONFIG_MAKEFILE(programs/dplaysvr)

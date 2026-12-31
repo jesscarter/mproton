@@ -1,0 +1,35 @@
+kk: Leave out indirect command buffer support on GPUs older than Apple10
+
+KosmicKrisp asks Metal for every graphics pipeline with support for indirect
+command buffers first, and without it when Metal refuses. On an M2 with macOS
+27.2 the driver crashes in some of those compiles instead of refusing, which
+takes the game down. mach9's smoke test (smoke/egl.c depth-bias) hits it every
+time. Indirect command buffers only speed up indirect-count draws with 1024 or
+more draws.
+
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index 63eee867c68..a09465afcf8 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -3052,10 +3052,17 @@ kk_compile_graphics_pipeline(struct kk_device *device, struct kk_shader *vs)
+    }
+ 
+    /* Only draws without a tessellation or geometry stage run from indirect
+-    * command buffers */
+-   pipe->gfx.render_icb = !(vs->info.vs.additional_stages_bits &
+-                            (BITFIELD_BIT(MESA_SHADER_TESS_EVAL) |
+-                             BITFIELD_BIT(MESA_SHADER_GEOMETRY)));
++    * command buffers. mproton: and only on Apple10 GPUs or newer. On an M2
++    * (Apple8) with macOS 27.2, Metal does not refuse them for a shader with
++    * second-level indirections, which kk_new_render_pipeline() handles, but
++    * dereferences NULL in AGX::FragmentProgramVariantESLState::finalize().
++    * Apple7 and Apple9 were not tried; without indirect command buffers a
++    * draw takes the path it takes with few draws. */
++   pipe->gfx.render_icb =
++      kk_device_physical(device)->info.gpu_apple_family >= 10 &&
++      !(vs->info.vs.additional_stages_bits &
++        (BITFIELD_BIT(MESA_SHADER_TESS_EVAL) |
++         BITFIELD_BIT(MESA_SHADER_GEOMETRY)));
+    pipe->gfx.render = kk_new_render_pipeline(
+       device, vs, vs->info.vs.rt_formats, false, &pipe->gfx.render_icb);
+    if (pipe->gfx.render == NULL)

@@ -10,10 +10,10 @@ CW-Bug-Id: #20433
  1 file changed, 1 insertion(+), 14 deletions(-)
 
 diff --git a/programs/winemenubuilder/winemenubuilder.c b/programs/winemenubuilder/winemenubuilder.c
-index 281e02f63d4..500bc33b9d4 100644
+index bed26d54bca..01f302043ad 100644
 --- a/programs/winemenubuilder/winemenubuilder.c
 +++ b/programs/winemenubuilder/winemenubuilder.c
-@@ -2851,20 +2851,7 @@ static BOOL init_xdg(void)
+@@ -2853,20 +2853,7 @@ static BOOL init_xdg(void)
  
  static BOOL associations_enabled(void)
  {

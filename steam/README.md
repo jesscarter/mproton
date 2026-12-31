@@ -100,12 +100,12 @@ The game loads `steamclient.dll`/`steamclient64.dll` (Valve's), and the Wine loa
 - `eeb10d71bea` (`steam://` protocol association)
 - `adba6db13ee` (`C:\Program Files (x86)\Steam` on `PATH`)
 
-The recommended Wine base (Proton Wine + athei's patches) carries these commits, and the mproton Wine series hand-merges `c177a34d784` onto athei 11.20. Plain athei `arm64-patched` does not have them. The modules build against either, because they use no Proton-only Wine API: every ntdll export the unix side imports and every PE import resolves against athei's tree.
+The recommended Wine base (Proton Wine + athei's patches) carries these commits. Since the move to Wine 12 the redirect is athei's own (`42d55e465d4` in athei/wine), and the mproton Wine series adds the rest, such as `PROTON_DISABLE_LSTEAMCLIENT`. The modules build against either, because they use no Proton-only Wine API: every ntdll export the unix side imports and every PE import resolves against athei's tree.
 
-**On arm64 (fixed 2026-11-07, mproton Wine patch "Make steamclient trampolines writable without PROT_EXEC on arm64 hosts").** The redirect has two modes:
+**On arm64, on the 11.20 base (fixed 2026-11-07, mproton Wine patch "Make steamclient trampolines writable without PROT_EXEC on arm64 hosts").** The redirect has two modes:
 
 - **Default:** at load, Wine writes x86 jump stubs over every export of steamclient(64).dll pointing at lsteamclient. FEX runs those stubs like any x86 code, and x86_64 code jumping into ARM64EC lsteamclient works. The bug was that Proton made the pages RWX with `mprotect()` and ignored the result; macOS refuses W+X outside MAP_JIT, so the first stub write faulted inside the unix call and the redirect was silently dropped. On arm64 hosts the pages are now made RW (the host never executes x86 code).
-- **`WINESTEAMNOEXEC=1`** (set by `hacks_init()` for a few games: Mafia II, CoD BO2, Sniper Elite NZA, Madballs): no stubs, redirect through execute faults. Proton only hooks `steamclient_handle_fault()` into `signal_x86_64.c`/`signal_i386.c`, so **this mode still doesn't work on arm64**: it needs a hook in the ARM64EC/FEX fault path.
+- **`WINESTEAMNOEXEC=1`** (set by `hacks_init()` for a few games: Mafia II, CoD BO2, Sniper Elite NZA, Madballs): no stubs, redirect through execute faults. Proton only hooks `steamclient_handle_fault()` into `signal_x86_64.c`/`signal_i386.c`, so **this mode still doesn't work on arm64**: it needs a hook in the ARM64EC/FEX fault path. The Wine 12 base has no such mode at all.
 
 Test: `steam/tests/redirect` (fake steamclient(64).dll whose exports return a sentinel, plus a caller). `./build.sh`, then run `out/<arch>/redirect_test.exe` under the bundle with `WINEDEBUG=+steamclient`. With the fix, both x86_64 and i686 reach lsteamclient (`CreateInterface` starts with Wine's jump stub, lsteamclient's `steamclient_init` runs). `steamclient_init` then loads the host `steamclient.dylib` and the test prints `PASS` on both (2026-11-07, Steam not running, `STEAM_COMPAT_CLIENT_INSTALL_PATH="$HOME/Library/Application Support/Steam"`).
 

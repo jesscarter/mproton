@@ -1,0 +1,25 @@
+diff --git a/bin/bundle-wine.sh b/bin/bundle-wine.sh
+index 2365739..b99d94d 100755
+--- a/bin/bundle-wine.sh
++++ b/bin/bundle-wine.sh
+@@ -10593,6 +10593,20 @@ if [ "${#NVNGX_TREES[@]}" -gt 0 ]; then
+     echo "    nvngx.dll signed, certificate in share/wine/certs/$SIGNING_CERT"
+ fi
+ 
++# ── Step 4e2: mproton's components ──────────────────────────────────────
++# mproton: MPROTON_BUNDLE_HOOK names a program that adds files to the tree
++# (lsteamclient, steam.exe, its build record). It gets the bundle's root as
++# its argument and runs here because Step 4g signs the tree's Mach-O files
++# and seals wine.app around it: anything added later breaks the seal.
++if [ -n "${MPROTON_BUNDLE_HOOK:-}" ]; then
++    time_mark "Step 4e2: mproton's components"
++    echo "==> Step 4e2: mproton's components"
++    if ! "$MPROTON_BUNDLE_HOOK" "$WINE_DIR"; then
++        echo "Error: $MPROTON_BUNDLE_HOOK failed"
++        exit 1
++    fi
++fi
++
+ # ── Step 4f: Remove inherited quarantine ──────────────────────────────
+ # Extracting and copying the checksum-verified downloads can preserve
+ # download quarantine, which blocks libraries such as winemetal.so at load time.

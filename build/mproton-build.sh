@@ -35,11 +35,10 @@
 #   -h, --help          this text
 #
 # Environment:
-#   LOADER_ADHOC=1      sign the loader ad hoc (needs SIP off and the
-#                       amfi_get_out_of_my_way=1 boot-arg; local use only), or
-#   LOADER_PROFILE=<p>  the .provisionprofile with cross-architecture-support,
-#                       signed with your Developer ID (one of the two is required
-#                       for the bundle step)
+#   LOADER_PROFILE=<p>  the .provisionprofile with cross-architecture-support
+#                       (a development or a Developer ID one). Required for the
+#                       wine and bundle steps: the loader is built with the
+#                       profile's bundle identifier and signed by its team
 #   MPROTON_WORK        workspace (default: <repo>/work/mach9)
 #   MINGW_DIR           llvm-mingw (default: <repo>/toolchains/llvm-mingw, which
 #                       scripts/setup.sh fetches when missing)
@@ -149,8 +148,8 @@ mach9_key() {
         case "$p" in ''|'#'*) continue ;; esac
         patches+=("$REPO/$p")
     done < "$REPO/build/mach9-patches/series"
-    echo "mach9=$MACH9_COMMIT patches=$(hash_files "$REPO/build/mach9-patches/series" ${patches[@]+"${patches[@]}"})" \
-         "fex=$FEX_COMMIT mesa=$MESA_COMMIT dxmt=$DXMT_COMMIT vkd3d-proton=$VKD3D_PROTON_COMMIT"
+    echo "mach9=$MACH9_COMMIT patches=$(hash_files "$REPO/build/mach9-patches/series" ${patches[@]+"${patches[@]}"} "$REPO"/build/mesa-patches/*.patch)" \
+         "fex=$FEX_COMMIT mesa=$MESA_COMMIT dxmt=$DXMT_COMMIT vkd3d-proton=$VKD3D_PROTON_COMMIT mullion=$MULLION_COMMIT"
 }
 wine_base() {
     local ref
@@ -179,7 +178,7 @@ stamp_of() { cat "$(stamp_file "$1")" 2>/dev/null || echo none; }
 mingw_version() { "$MINGW_DIR/bin/clang" --version 2>/dev/null | head -n 1; }
 wine_key() {
     echo "scripts=$(stamp_of mach9 | sha256_stdin) src=$(src_state) mingw=$(mingw_version)" \
-         "xcode=${DEVELOPER_DIR:-none}"
+         "xcode=${DEVELOPER_DIR:-none} $(signing_desc)"
 }
 dxvk_inputs() {
     hash_files "$REPO/graphics/dxvk/build.sh" "$REPO/graphics/dxvk/dxvk.pin" "$REPO/graphics/dxvk/dxvk.conf" \
@@ -188,17 +187,11 @@ dxvk_inputs() {
 dxvk_key() { echo "dxvk=$(dxvk_inputs) mingw=$(mingw_version)"; }
 macos_floor() { sed -n 's/^MACOS_FLOOR=//p' "$SCRIPTS/bin/lib/profile.sh" 2>/dev/null | head -n 1; }
 steam_key() { echo "steam=$(hash_tree "$REPO/steam") wine=$(stamp_of wine | sha256_stdin) floor=$(macos_floor)"; }
-signing_desc() {
-    if [ "${LOADER_ADHOC:-0}" = 1 ]; then
-        echo "adhoc"
-    else
-        echo "profile=$(hash_files "${LOADER_PROFILE:-/nonexistent}")"
-    fi
-}
+signing_desc() { echo "profile=$(hash_files "${LOADER_PROFILE:-/nonexistent}")"; }
 bundle_key() {
     echo "wine=$(stamp_of wine | sha256_stdin) dxvk=$(stamp_of dxvk | sha256_stdin)" \
          "steam=$(stamp_of steam | sha256_stdin) signing=$(signing_desc)" \
-         "args=${BUNDLE_ARGS[*]+${BUNDLE_ARGS[*]}} dest=$DIST self=$(hash_files "$0" "$REPO/build/lib/common.sh")"
+         "args=${BUNDLE_ARGS[*]+${BUNDLE_ARGS[*]}} dest=$DIST self=$(hash_files "$0" "$REPO/build/lib/common.sh" "$REPO/build/lib/bundle-hook.sh")"
 }
 
 # ── --status ────────────────────────────────────────────────────────────
@@ -284,7 +277,8 @@ workspace_mach9() {
     echo "$MESA_COMMIT" > "$SCRIPTS/pins/mesa-src.ref"
     echo "$DXMT_COMMIT" > "$SCRIPTS/pins/dxmt-src.ref"
     echo "$VKD3D_PROTON_COMMIT" > "$SCRIPTS/pins/vkd3d-proton-src.ref"
-    info "pinned FEX ${FEX_COMMIT:0:12}, Mesa ${MESA_COMMIT:0:12}, DXMT ${DXMT_COMMIT:0:12}, vkd3d-proton ${VKD3D_PROTON_COMMIT:0:12}"
+    echo "$MULLION_COMMIT" > "$SCRIPTS/pins/mullion-src.ref"
+    info "pinned FEX ${FEX_COMMIT:0:12}, Mesa ${MESA_COMMIT:0:12}, DXMT ${DXMT_COMMIT:0:12}, vkd3d-proton ${VKD3D_PROTON_COMMIT:0:12}, Mullion ${MULLION_COMMIT:0:12}"
     stamp_set mach9 "$key"
     ok "mach9: $SCRIPTS at ${MACH9_COMMIT:0:12}, patched"
 }
@@ -427,6 +421,19 @@ restore_generated_mtimes() {
     done
 }
 
+check_signing() {
+    [ "${LOADER_ADHOC:-0}" != 1 ] \
+        || die "LOADER_ADHOC is not supported since the move to Wine 12" \
+               "Set LOADER_PROFILE to a provisioning profile instead (docs/building.md)."
+    [ -n "${LOADER_PROFILE:-}" ] \
+        || die "no signing set up for the loader" \
+               "Set LOADER_PROFILE=/path/to/your.provisionprofile (with cross-architecture-support," \
+               "and its certificate in the keychain). mach9's own signing/loader.provisionprofile is" \
+               "athei's team and won't sign."
+    [ -f "$LOADER_PROFILE" ] || die "LOADER_PROFILE=$LOADER_PROFILE does not exist"
+    export LOADER_PROFILE
+}
+
 do_wine() {
     local key
     step "wine: mach9 build-wine.sh"
@@ -435,6 +442,7 @@ do_wine() {
         || die "the workspace step has not finished" "Run: build/mproton-build.sh workspace"
     ensure_mingw
     check_xcode
+    check_signing
     check_brew
     key=$(wine_key)
     if stamp_ok wine "$key"; then
@@ -447,7 +455,8 @@ do_wine() {
     info "MINGW_DIR=$MINGW_DIR DEVELOPER_DIR=$DEVELOPER_DIR"
     info "This is the long one: about 25 minutes on an M2 from scratch."
     restore_generated_mtimes
-    "$SCRIPTS/bin/build-wine.sh" ${args[@]+"${args[@]}"}
+    MPROTON_MESA_PATCHES="$(echo "$REPO"/build/mesa-patches/*.patch)" \
+        "$SCRIPTS/bin/build-wine.sh" ${args[@]+"${args[@]}"}
     [ -f "$ROOT/build/sdk/WINE_COMMIT" ] || die "build-wine.sh finished without a Wine SDK in $ROOT/build/sdk"
     record_generated
     stamp_set wine "$key"
@@ -549,51 +558,58 @@ do_steam() {
 }
 
 # ═══ Step: bundle ═══════════════════════════════════════════════════════
-check_signing() {
-    if [ "${LOADER_ADHOC:-0}" = 1 ]; then
-        warn "LOADER_ADHOC=1: the loader is signed ad hoc. It only runs with SIP disabled and"
-        warn "the amfi_get_out_of_my_way=1 boot-arg (docs/building.md). Never distribute this bundle."
-        export LOADER_ADHOC
-        return
-    fi
-    [ -n "${LOADER_PROFILE:-}" ] \
-        || die "no signing set up for the loader" \
-               "Set LOADER_PROFILE=/path/to/your.provisionprofile (with cross-architecture-support," \
-               "and its Developer ID certificate in the keychain), or LOADER_ADHOC=1 for a local" \
-               "ad-hoc build. mach9's own signing/loader.provisionprofile is athei's team and won't sign."
-    [ -f "$LOADER_PROFILE" ] || die "LOADER_PROFILE=$LOADER_PROFILE does not exist"
-    export LOADER_PROFILE
-}
+# Where mproton's own files wait for bundle-wine.sh, which takes them in
+# through build/lib/bundle-hook.sh before it signs and seals wine.app.
+STAGE="$STATE/bundle-stage"
 
-# install_steam_into_bundle: lsteamclient and steam.exe next to Wine's own
-# builtins, where Proton puts them and the launcher looks: lib/wine/
-# {aarch64,i386}-windows and lib/wine/aarch64-unix. wineboot then creates
-# their placeholders in system32/syswow64 like for every builtin.
-install_steam_into_bundle() {
+# stage_steam: lsteamclient and steam.exe next to Wine's own builtins, where
+# Proton puts them and the launcher looks: lib/wine/{aarch64,i386}-windows and
+# lib/wine/aarch64-unix. wineboot then creates their placeholders in
+# system32/syswow64 like for every builtin.
+stage_steam() {
     local f bad=0 refs
-    steam_make install DESTDIR="$DIST" >/dev/null
+    steam_make install DESTDIR="$STAGE" >/dev/null
     for f in $STEAM_OUTPUTS; do
-        if ! cmp -s "$STEAM_O/$f" "$DIST/lib/wine/$f"; then
-            echo "  ERROR: lib/wine/$f is not installed"; bad=1
-        fi
+        cmp -s "$STEAM_O/$f" "$STAGE/lib/wine/$f" || { echo "  ERROR: lib/wine/$f is not staged"; bad=1; }
     done
     # The unix side must load from the bundle alone: no Homebrew, /usr/local
     # or build-tree paths (ntdll.so is found through @rpath).
-    refs=$(otool -L "$DIST/lib/wine/aarch64-unix/lsteamclient.so" | tail -n +2)
+    refs=$(otool -L "$STAGE/lib/wine/aarch64-unix/lsteamclient.so" | tail -n +2)
     if grep -E "/opt/homebrew/|/usr/local/|$ROOT" <<< "$refs"; then
         echo "  ERROR: lsteamclient.so links outside the bundle (above)"; bad=1
     fi
+    for f in $STEAM_STUBS; do
+        cmp -s "$STEAM_O/$f" "$STAGE/lib/mproton/$f" || { echo "  ERROR: lib/mproton/$f is not staged"; bad=1; }
+    done
+    # The bundle ships no debug sections (bundle-wine.sh Step 5 checks), and
+    # these files go in after it stripped its own. llvm-strip keeps the DOS
+    # stub with the builtin marker.
+    if [[ " ${BUNDLE_ARGS[*]-} " != *" --keep-symbols "* ]]; then
+        while IFS= read -r f; do
+            "$MINGW_DIR/bin/llvm-strip" --strip-all "$f"
+        done < <(find "$STAGE" -type f \( -name '*.dll' -o -name '*.exe' \))
+    fi
     for f in aarch64-windows/lsteamclient.dll i386-windows/lsteamclient.dll aarch64-windows/steam.exe; do
-        head -c 128 "$DIST/lib/wine/$f" | grep -qa "Wine builtin DLL" \
+        head -c 128 "$STAGE/lib/wine/$f" | grep -qa "Wine builtin DLL" \
             || { echo "  ERROR: lib/wine/$f is not marked as a Wine builtin"; bad=1; }
     done
-    for f in $STEAM_STUBS; do
-        cmp -s "$STEAM_O/$f" "$DIST/lib/mproton/$f" \
-            || { echo "  ERROR: lib/mproton/$f is not installed"; bad=1; }
-    done
-    [ "$bad" -eq 0 ] || die "lsteamclient/steam.exe are not installed correctly in $DIST"
-    ok "lsteamclient.dll (ARM64X, i386), lsteamclient.so and steam.exe installed into lib/wine;"
-    ok "steamclient(64).dll stand-ins into lib/mproton/steamclient"
+    [ "$bad" -eq 0 ] || die "lsteamclient/steam.exe are not staged correctly in $STAGE"
+}
+
+# check_mproton_files: everything staged is in the bundle, unchanged but for
+# the signature of Mach-O files, and wine.app's seal holds.
+check_mproton_files() {
+    local f bad=0
+    while IFS= read -r f; do
+        case "$f" in
+            *.so) [ -f "$DIST/$f" ] && codesign --verify --strict "$DIST/$f" 2>/dev/null ;;
+            *) cmp -s "$STAGE/$f" "$DIST/$f" ;;
+        esac || { echo "  ERROR: $f is not in the bundle as staged"; bad=1; }
+    done < <(cd "$STAGE" && find . -type f | sed 's|^\./||')
+    codesign --verify --strict "$DIST/wine.app" || bad=1
+    [ "$bad" -eq 0 ] || die "mproton's files are not installed correctly in $DIST" \
+        "Is build/mach9-patches/0005-bundle-hook.patch applied in $SCRIPTS?"
+    ok "mproton's files are in the bundle and wine.app's seal holds"
 }
 
 check_dxvk_trees() {
@@ -610,7 +626,7 @@ check_dxvk_trees() {
 }
 
 write_build_info() {
-    local out="$DIST/share/mproton/BUILD-INFO"
+    local out="$STAGE/share/mproton/BUILD-INFO"
     mkdir -p "$(dirname "$out")"
     {
         echo "mproton $(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)$(git_dirty "$REPO" && echo -dirty)"
@@ -621,11 +637,12 @@ write_build_info() {
         echo "mesa $MESA_COMMIT"
         echo "dxmt $DXMT_COMMIT"
         echo "vkd3d-proton $VKD3D_PROTON_COMMIT"
+        echo "mullion $MULLION_COMMIT"
         if [ -n "$DXVK_DIST" ]; then echo "dxvk $(cat "$DXVK_DIST/VERSION") $(cat "$DXVK_DIST/COMMIT")"; else echo "dxvk none"; fi
         if steam_present && [ -f "$(stamp_file steam)" ]; then echo "lsteamclient yes"; else echo "lsteamclient none"; fi
         echo "signing $(signing_desc | cut -c1-20)"
     } > "$out"
-    info "build record: ${out#"$DIST"/}"
+    info "build record: ${out#"$STAGE"/}"
 }
 
 do_bundle() {
@@ -659,14 +676,20 @@ do_bundle() {
     local args=(--yes)
     [ "$DIST" = "$ROOT/dist/wine" ] || args+=(--dest "$BUNDLE_PARENT")
     args+=(${BUNDLE_ARGS[@]+"${BUNDLE_ARGS[@]}"})
-    # bundle-wine.sh deletes and rebuilds the whole bundle every time, so
-    # everything below runs again after it.
-    DXVK_DIST="$DXVK_DIST" "$SCRIPTS/bin/bundle-wine.sh" "${args[@]}"
+    # The smoke test runs a check under Vulkan's validation layers, which
+    # build-wine.sh doesn't build. Does nothing when they are current.
+    "$SCRIPTS/bin/build-vulkan-validation-layers.sh"
+    # bundle-wine.sh deletes and rebuilds the whole bundle every time.
+    rm -rf "$STAGE"
+    mkdir -p "$STAGE"
+    if [ "$steam_built" -eq 1 ]; then stage_steam; fi
+    write_build_info
+    MPROTON_STAGE="$STAGE" MPROTON_BUNDLE_HOOK="$REPO/build/lib/bundle-hook.sh" \
+        DXVK_DIST="$DXVK_DIST" "$SCRIPTS/bin/bundle-wine.sh" "${args[@]}"
     [ -e "$DIST/bin/wine" ] || die "bundle-wine.sh finished without $DIST/bin/wine"
     step "bundle: mproton components"
     if [ -n "$DXVK_DIST" ]; then check_dxvk_trees; fi
-    if [ "$steam_built" -eq 1 ]; then install_steam_into_bundle; fi
-    write_build_info
+    check_mproton_files
     stamp_set bundle "$key"
     ok "bundle ready: $DIST"
 }

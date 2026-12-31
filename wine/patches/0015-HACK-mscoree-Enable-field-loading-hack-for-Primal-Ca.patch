@@ -10,10 +10,10 @@ Subject: [PATCH] HACK: mscoree: Enable field-loading hack for Primal Carnage:
  1 file changed, 6 insertions(+)
 
 diff --git a/dlls/mscoree/metahost.c b/dlls/mscoree/metahost.c
-index 096a892016e..9d853e20ffe 100644
+index f80638f4980..08d34bd032c 100644
 --- a/dlls/mscoree/metahost.c
 +++ b/dlls/mscoree/metahost.c
-@@ -1913,6 +1913,12 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
+@@ -1925,6 +1925,12 @@ static MonoAssembly* CDECL wine_mono_assembly_preload_hook_v2_fn(MonoAssemblyNam
                  "317940", /* Karmaflow */
                  "namespace ContentBrowser { class IContentBrowserBackendInterface {} class Package {} } "
              },

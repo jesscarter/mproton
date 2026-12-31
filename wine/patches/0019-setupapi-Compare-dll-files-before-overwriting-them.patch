@@ -14,10 +14,10 @@ CW-Bug-Id: #18633
  1 file changed, 139 insertions(+), 14 deletions(-)
 
 diff --git a/dlls/setupapi/fakedll.c b/dlls/setupapi/fakedll.c
-index 4dce22b9824..72473060081 100644
+index 7cc518a0d71..c4311de48c2 100644
 --- a/dlls/setupapi/fakedll.c
 +++ b/dlls/setupapi/fakedll.c
-@@ -428,7 +428,7 @@ static const WCHAR *enum_load_path( unsigned int idx )
+@@ -433,7 +433,7 @@ static const WCHAR *enum_load_path( unsigned int idx )
  }
  
  /* try to load a pre-compiled fake dll */
@@ -26,7 +26,7 @@ index 4dce22b9824..72473060081 100644
  {
      const WCHAR *build_dir = _wgetenv( L"WINEBUILDDIR" );
      const WCHAR *path;
-@@ -476,11 +476,94 @@ static void *load_fake_dll( const WCHAR *name, SIZE_T *size )
+@@ -481,11 +481,94 @@ static void *load_fake_dll( const WCHAR *name, SIZE_T *size )
      }
  
  done:
@@ -122,7 +122,7 @@ index 4dce22b9824..72473060081 100644
  /* create the fake dll destination file */
  static HANDLE create_dest_file( const WCHAR *name, BOOL delete )
  {
-@@ -958,7 +1041,11 @@ static int install_fake_dll( WCHAR *dest, WCHAR *file, BOOL delete, struct list
+@@ -963,7 +1046,11 @@ static int install_fake_dll( WCHAR *dest, WCHAR *file, BOOL delete, struct list
      destname[len] = 0;
      if (!add_handled_dll( destname )) ret = -1;
  
@@ -135,7 +135,7 @@ index 4dce22b9824..72473060081 100644
      {
          HANDLE h = create_dest_file( dest, delete );
  
-@@ -990,6 +1077,13 @@ static void delay_copy_files( struct list *delay_copy )
+@@ -995,6 +1082,13 @@ static void delay_copy_files( struct list *delay_copy )
      LIST_FOR_EACH_ENTRY_SAFE( copy, next, delay_copy, struct delay_copy, entry )
      {
          list_remove( &copy->entry );
@@ -149,7 +149,7 @@ index 4dce22b9824..72473060081 100644
          ret = read_file( copy->src, &data, &size );
          if (ret != 1)
          {
-@@ -1101,6 +1195,7 @@ BOOL create_fake_dll( const WCHAR *name, const WCHAR *source )
+@@ -1106,6 +1200,7 @@ BOOL create_fake_dll( const WCHAR *name, const WCHAR *source )
      BOOL ret = FALSE;
      SIZE_T size;
      const WCHAR *filename;
@@ -157,7 +157,7 @@ index 4dce22b9824..72473060081 100644
      void *buffer;
      BOOL delete = !wcscmp( source, L"-" );  /* '-' source means delete the file */
  
-@@ -1117,24 +1212,54 @@ BOOL create_fake_dll( const WCHAR *name, const WCHAR *source )
+@@ -1122,24 +1217,54 @@ BOOL create_fake_dll( const WCHAR *name, const WCHAR *source )
  
      add_handled_dll( filename );
  

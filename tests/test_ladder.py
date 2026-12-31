@@ -72,7 +72,7 @@ def setup(tmp_path, archs, plan="", known=None):
     bundle = tmp_path / "bundle"
     make_exec(str(bundle / "bin" / "wine"), STUB_WINE)
     make_exec(str(bundle / "bin" / "wineserver"), "#!/bin/sh\nexit 0\n")
-    for d in ("dxgi/wined3d", "dxgi/dxmt", "d3d9/mtld3d", "d3d9/wined3d"):
+    for d in ("dxgi/wined3d", "dxgi/dxmt", "d3d12/mullion", "d3d9/mtld3d", "d3d9/wined3d"):
         os.makedirs(bundle / "lib" / "wine" / d)
     binp = tmp_path / "out"
     binp.mkdir()
@@ -103,7 +103,7 @@ def find(rows, **kw):
 
 def test_bundle_matrix_backends_tso_and_failures(tmp_path):
     bundle, env = setup(tmp_path, ["arm64ec", "x86_64"], plan="""
-        d3d11-x86_64-dxmt-tso mismatch
+        d3d11-x86_64-dxmt-vkd3d-tso mismatch
         memory-arm64ec-none-tso crash
         ordering-x86_64-none-tso0 fail
     """)
@@ -113,7 +113,7 @@ def test_bundle_matrix_backends_tso_and_failures(tmp_path):
     calls = (tmp_path / "calls").read_text().splitlines()
 
     # every graphics backend that exists, and only those
-    for prog, vals in (("d3d11", ["wined3d", "dxmt"]), ("d3d12", ["wined3d", "dxmt"]), ("d3d9", ["mtld3d", "wined3d"]),
+    for prog, vals in (("d3d11", ["wined3d", "dxmt-vkd3d", "dxmt-mullion"]), ("d3d12", ["wined3d", "dxmt-vkd3d", "dxmt-mullion"]), ("d3d9", ["mtld3d", "wined3d"]),
                        ("opengl", ["egl", "cgl"])):
         for v in vals:
             assert any(c.startswith("%s-x86_64-%s-tso " % (prog, v)) for c in calls), (prog, v)
@@ -122,8 +122,8 @@ def test_bundle_matrix_backends_tso_and_failures(tmp_path):
     assert "dxgi tree dxvk: not in" in summary
 
     # compatdb verification
-    bad = find(rows, phase="serial", arch="x86_64", prog="d3d11", backend="dxmt", check="d3d11.backend")
-    assert bad and bad[0]["status"] == "FAIL" and "dxgi=dxmt (got wined3d)" in bad[0]["detail"]
+    bad = find(rows, phase="serial", arch="x86_64", prog="d3d11", backend="dxmt-vkd3d", check="d3d11.backend")
+    assert bad and bad[0]["status"] == "FAIL" and "dxgi=dxmt-vkd3d (got wined3d)" in bad[0]["detail"]
     good = find(rows, phase="serial", arch="x86_64", prog="d3d11", backend="wined3d", check="d3d11.backend")
     assert good and good[0]["status"] == "PASS"
 

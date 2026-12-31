@@ -1,0 +1,33 @@
+diff --git a/bin/build-mesa.sh b/bin/build-mesa.sh
+index 15f5c15..e8c0bb1 100755
+--- a/bin/build-mesa.sh
++++ b/bin/build-mesa.sh
+@@ -181,7 +181,9 @@ MESA_KEY_INPUTS+=" llvm=$("$LLVM_CONFIG" --version)"
+ MESA_KEY_INPUTS+=" spirv=$(PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig" pkg-config --modversion LLVMSPIRVLib SPIRV-Tools | paste -sd ' ' -)"
+ MESA_KEY_INPUTS+=" bison=$(cc_version "$BISON") flex=$(cc_version "$FLEX")"
+ mesa_key() {
+-    dist_key --hash "$SCRIPT_DIR/lib/licenses.sh" "$SCRIPT_DIR/build-mesa.sh" "mesa=$1" "$MESA_KEY_INPUTS"
++    local p patches=()
++    for p in ${MPROTON_MESA_PATCHES:-}; do patches+=(--hash "$p"); done
++    dist_key --hash "$SCRIPT_DIR/lib/licenses.sh" ${patches[@]+"${patches[@]}"} "$SCRIPT_DIR/build-mesa.sh" "mesa=$1" "$MESA_KEY_INPUTS"
+ }
+ MESA_WANT=$(src_ref_commit "$MESA_REF" "$MESA_REPO")
+ print_dist_key "$MESA_WANT" "$(ref_source MESA_REF mesa-src.ref) ($MESA_REF) in $MESA_REPO" mesa_key
+@@ -215,6 +217,17 @@ fi
+ GIT_TERMINAL_PROMPT=0 git -C "$MESA_SRC" fetch --quiet "$MESA_REPO" "$MESA_REF"
+ git -C "$MESA_SRC" checkout --quiet --detach FETCH_HEAD
+ MESA_COMMIT=$(git -C "$MESA_SRC" rev-parse HEAD)
++# mproton: MPROTON_MESA_PATCHES lists patch files (absolute paths without
++# spaces) to apply on top, as commits with a fixed identity and date, so the
++# checkout stays clean for the next run. COMMIT keeps naming the fetched
++# commit; the KEY has the patches.
++for p in ${MPROTON_MESA_PATCHES:-}; do
++    echo "==> Mesa patch: ${p##*/}"
++    git -C "$MESA_SRC" apply --index "$p"
++    GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' \
++        git -C "$MESA_SRC" -c user.name=mproton -c user.email=mproton@localhost -c commit.gpgsign=false \
++        commit --quiet -m "${p##*/}"
++done
+ echo "    at $MESA_COMMIT"
+ 
+ # ── Vulkan loader ───────────────────────────────────────────────────────

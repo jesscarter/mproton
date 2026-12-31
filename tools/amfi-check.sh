@@ -229,7 +229,7 @@ fi
 echo "  entitled launch: $launch_txt"
 echo "  TSO: $([ "$tso_ok" = 1 ] && echo ok || echo no)   4K spawn: $([ "$spawn_ok" = 1 ] && echo ok || echo no)"
 if [ "$launched" = 1 ] && [ "$tso_ok" = 1 ] && [ "$spawn_ok" = 1 ]; then
-    echo "VERDICT: PASS - ad hoc signing works with the cross-architecture entitlement; TSO and 4K spawn succeed. Next: LOADER_ADHOC=1 bundle-wine.sh, then tools/run-matrix.sh."
+    echo "VERDICT: PASS - ad hoc signing works with the cross-architecture entitlement; TSO and 4K spawn succeed."
     exit 0
 elif [ "$launched" = 1 ]; then
     echo "VERDICT: PARTIAL - the entitled probe launches, but TSO: $([ "$tso_ok" = 1 ] && echo ok || echo FAILED), 4K spawn: $([ "$spawn_ok" = 1 ] && echo ok || echo FAILED). See above."

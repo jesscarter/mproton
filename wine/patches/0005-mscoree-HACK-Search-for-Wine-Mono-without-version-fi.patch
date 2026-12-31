@@ -13,7 +13,7 @@ used, instead of failing to load.
  1 file changed, 16 insertions(+), 1 deletion(-)
 
 diff --git a/dlls/mscoree/metahost.c b/dlls/mscoree/metahost.c
-index 262a9851c69..dabab954c7b 100644
+index 6ab1b7e31cb..ae3031b12ee 100644
 --- a/dlls/mscoree/metahost.c
 +++ b/dlls/mscoree/metahost.c
 @@ -793,7 +793,8 @@ static BOOL get_mono_path_registry(LPWSTR path)

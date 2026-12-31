@@ -1,0 +1,17 @@
+diff --git a/bin/bundle-wine.sh b/bin/bundle-wine.sh
+index 8be5847..034b759 100755
+--- a/bin/bundle-wine.sh
++++ b/bin/bundle-wine.sh
+@@ -8869,8 +8869,10 @@ loader_preflight() {
+         i=$((i + 1))
+     done
+     LOADER_IDENTITY=""
+-    for id in $(security find-identity -v -p codesigning \
+-                | awk -v team="($LOADER_TEAM)\"" 'index($0, team) { print $2 }'); do
++    # mproton: match every valid identity against the profile's certificates by
++    # SHA-1; "Apple Development" certificates carry the member ID, not the team
++    # ID, in their name, so filtering by "(TEAM)" would miss them.
++    for id in $(security find-identity -v -p codesigning | awk '/^ *[0-9]+\)/ { print $2 }'); do
+         if in_list "$id" "$certs"; then
+             LOADER_IDENTITY=$id
+             break

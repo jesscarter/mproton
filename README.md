@@ -20,7 +20,7 @@ The games tried so far, with what worked and what didn't, are listed in [docs/ru
 
 ## Requirements
 
-- An Apple Silicon Mac (M1 or newer) with **macOS 26.4 or newer**.
+- An Apple Silicon Mac (M1 or newer) with **macOS 27 or newer**.
 - Steam for Mac, signed in, for games that use the Steam API.
 - Python 3, which comes with Apple's Command Line Tools. If they're missing, mproton Library offers to install them (or run `xcode-select --install`).
 
@@ -49,7 +49,7 @@ That's all you need to use a release. Building mproton yourself needs more, see 
 Only needed if you want to change mproton itself:
 
 - **Full Xcode**, Homebrew, Rust and a few build tools: see [docs/building.md](docs/building.md#prerequisites).
-- **A paid Apple Developer Program membership.** Wine's loader needs Apple's `com.apple.developer.cross-architecture-support` entitlement, which only works through a provisioning profile from a paid team. A free Personal Team doesn't qualify ([why](docs/m0-baseline.md#signing-is-a-hard-requirement)). The only alternative is an ad-hoc signature with SIP disabled and an AMFI boot-arg, which weakens your Mac's security a lot. Use it only on a dedicated test machine.
+- **A paid Apple Developer Program membership.** Wine's loader needs Apple's `com.apple.developer.cross-architecture-support` entitlement, which only works through a provisioning profile from a paid team. A free Personal Team doesn't qualify ([why](docs/m0-baseline.md#signing-is-a-hard-requirement)).
 
 ```bash
 scripts/setup.sh
@@ -66,7 +66,7 @@ Windows game (x86_64 or i686)
  ├─ Direct3D 10/11 ───────► DXMT ─► Metal          (or DXVK ─► Vulkan)
  ├─ Direct3D 12 ──────────► vkd3d-proton ─► Vulkan (KosmicKrisp) ─► Metal
  ├─ steam_api ─► steamclient(64).dll stand-in ─► lsteamclient ─► Mac steamclient.dylib
- └─ everything else ──────► Wine 11.20 (athei's arm64 tree + ~730 Proton patches), native arm64
+ └─ everything else ──────► Wine 12.0-rc3 (athei's arm64 tree + ~720 Proton patches), native arm64
 ```
 
 The repository doesn't fork Proton or Wine. It pins upstream commits and keeps only mproton's changes on top: a Wine patch series, patches to mach9's build scripts, Proton's Steam components ported to macOS, and its own build, launcher, tests and tools.

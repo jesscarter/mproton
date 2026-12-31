@@ -10,10 +10,10 @@ CW-Bug-Id: #20433
  1 file changed, 100 deletions(-)
 
 diff --git a/programs/winemenubuilder/winemenubuilder.c b/programs/winemenubuilder/winemenubuilder.c
-index 500bc33b9d4..b248225cf21 100644
+index 01f302043ad..b6b7a82d32e 100644
 --- a/programs/winemenubuilder/winemenubuilder.c
 +++ b/programs/winemenubuilder/winemenubuilder.c
-@@ -1308,100 +1308,6 @@ static BOOL write_desktop_entry(const WCHAR *link, const WCHAR *location, const
+@@ -1310,100 +1310,6 @@ static BOOL write_desktop_entry(const WCHAR *link, const WCHAR *location, const
      return TRUE;
  }
  
@@ -114,7 +114,7 @@ index 500bc33b9d4..b248225cf21 100644
  static BOOL write_menu_entry(const WCHAR *windows_link, const WCHAR *link, const WCHAR *path, const WCHAR *args,
                               const WCHAR *descr, const WCHAR *workdir, const WCHAR *icon, const WCHAR *wmclass)
  {
-@@ -1431,12 +1337,6 @@ static BOOL write_menu_entry(const WCHAR *windows_link, const WCHAR *link, const
+@@ -1433,12 +1339,6 @@ static BOOL write_menu_entry(const WCHAR *windows_link, const WCHAR *link, const
          goto end;
      }
  

@@ -57,6 +57,8 @@ MAPPING = [
     (g.MACH9, {"mtld3d"}, {}, (None, "mtld3d")),
     (g.DXMT, set(), {"MPROTON_D3D9": "wined3d"}, ("dxmt", "wined3d")),
     (g.WINED3D, set(), {"MPROTON_DXGI": "DXMT"}, ("dxmt", "wined3d")),
+    (g.MACH9, set(), {"MPROTON_DXGI": "dxmt-mullion"}, ("dxmt-mullion", None)),
+    (g.MACH9, set(), {"MPROTON_DXGI": "dxmt-vkd3d"}, ("dxmt-vkd3d", None)),
     (g.WINED3D, set(), {"MPROTON_DXGI": "default"}, ("default", "wined3d")),
 ]
 

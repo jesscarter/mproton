@@ -14,10 +14,10 @@ Signed-off-by: Nikolay Sivov <nsivov@codeweavers.com>
  create mode 100644 programs/getminidump/main.c
 
 diff --git a/configure.ac b/configure.ac
-index 27a33691098..5986a4e6e2b 100644
+index edeefa97458..035ab63b0d6 100644
 --- a/configure.ac
 +++ b/configure.ac
-@@ -3535,6 +3535,7 @@ WINE_CONFIG_MAKEFILE(programs/findstr)
+@@ -3561,6 +3561,7 @@ WINE_CONFIG_MAKEFILE(programs/findstr)
  WINE_CONFIG_MAKEFILE(programs/findstr/tests)
  WINE_CONFIG_MAKEFILE(programs/fsutil)
  WINE_CONFIG_MAKEFILE(programs/fsutil/tests)
